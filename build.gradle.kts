@@ -1,5 +1,5 @@
 group = "io.github.viimeinen1.ainventory"
-version = "3.4.0"
+version = "3.5.0-pre1"
 description = "a Inventory GUI library"
 
 plugins {
