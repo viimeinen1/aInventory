@@ -832,7 +832,7 @@ public class View implements InventoryHolder {
             var slot = getCurrent(i);
             if (slot == null) continue;
             if (!slot.returnOnClose) continue;
-            if (slot.storage != null && !slot.storage.equals(event.getPlayer().getUniqueId())) continue;
+            if (!event.getPlayer().getUniqueId().equals(slot.storage)) continue;
 
             var item = removeStorage(i);
             if (item == null) continue;
