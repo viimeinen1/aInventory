@@ -578,6 +578,8 @@ public class View implements InventoryHolder {
     private void applyReload() {
         this.getInventory().clear();
         this.slotGroups.clear();
+        this.globalGroup.slots.clear();
+        this.globalGroup.dynamicContextMap.clear();
         this.reloadOnNextOpen = false;
 
         content.run(new View.ContentBuilder(
