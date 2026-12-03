@@ -224,14 +224,17 @@ public class View implements InventoryHolder {
     public void delete() {
         if (this.InventoryRef != null) {
             if (this.InventoryRef instanceof io.github.viimeinen1.ainventory.Inventory.Inventory inv) {
-                inv.views.remove(player.getUniqueId());
+                inv.views.remove(player.getUniqueId(), this);
             } else if (this.InventoryRef instanceof SharedInventory inv) {
-                inv.view = null;
+                if (inv.view == this) inv.view = null;
             }
         }
-        Storage.playerViews.get(player.getUniqueId()).remove(this);
+        if (player != null) {
+            var views = Storage.playerViews.get(player.getUniqueId());
+            if (views != null) views.remove(this);
+        }
 
-        this.inventory.getViewers().forEach(HumanEntity::closeInventory);
+        this.inventory.close();
         this.viewers.clear();
     }
 

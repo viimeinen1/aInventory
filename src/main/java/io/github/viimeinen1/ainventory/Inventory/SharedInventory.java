@@ -52,7 +52,7 @@ public class SharedInventory extends AbstractInventory {
      */
     @Override
     public void reload() {
-        this.view.reload();
+        if (view != null) view.reload();
     }
 
     /**
@@ -88,6 +88,6 @@ public class SharedInventory extends AbstractInventory {
      */
     @Override
     public void deleteView(@Nullable HumanEntity player) {
-        view.delete();
+        if (view != null) view.delete();
     }
 }
