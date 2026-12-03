@@ -101,8 +101,8 @@ public class InventoryListener implements Listener {
      */
     @EventHandler
     public static void onPlayerLeave(PlayerQuitEvent event) {
-        // delete async to avoid any lag caused by dubious amounts of views.
-        Bukkit.getScheduler().runTaskAsynchronously(JavaPlugin.getProvidingPlugin(InventoryListener.class), () -> View.Storage.deletePlayer(event.getPlayer().getUniqueId()));
+        // closing inventories has to happen on the main thread
+        Bukkit.getScheduler().runTask(JavaPlugin.getProvidingPlugin(InventoryListener.class), () -> View.Storage.deletePlayer(event.getPlayer().getUniqueId()));
     }
 
 }
