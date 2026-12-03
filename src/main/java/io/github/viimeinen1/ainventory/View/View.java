@@ -805,7 +805,7 @@ public class View implements InventoryHolder {
      */
     @ApiStatus.Internal
     public void onOpen(InventoryOpenEvent event) {
-        if (whitelisted && whitelist.contains(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (whitelisted && !whitelist.contains(event.getPlayer().getUniqueId())) event.setCancelled(true);
         else if (!(event.getPlayer() instanceof Player pl)) event.setCancelled(true);
         else if (requirement != null && !requirement.run(pl)) event.setCancelled(true);
         else if (this.viewers.contains(event.getPlayer().getUniqueId())) event.setCancelled(true); // prevent reopening inventory if it wasn't closed
