@@ -14,6 +14,10 @@ Library does not currently support animations (easily), or other inventory sizes
 - Lists that wrap to next page 
 - Patterns
 - GUIs with custom keys for better multi-view GUI support
+- Click filters for slot actions
+- Data given to views on open
+- Default slots (border, page buttons, close, back, head)
+- Pages kept on reload, `reset()` to go back to the first page
 
 ## TODO
 - Bundle compatibility
@@ -33,6 +37,17 @@ dependencies (
     implementation("io.github.viimeinen1.ainventory:aInventory:3.1.0")
 )
 ```
+
+## Updating from 3.4
+
+- `c.set(...)` is `c.slot(...)`
+- `c.pattern(rows)` sets the pattern of the context, then `c.slot('#')` gives the slots of `#`
+- `c.border`, `c.nextPage` and `c.prevPage` are in `DefaultSlots`, the item for no page is set with `.disabled(...)`
+- `c.list` and `c.patternList` are replaced by `c.list(items)...build()`
+- `SlotCoordinate` and `c.setCoordinate` are removed, use slots or patterns
+- patterns with rows that aren't 9 characters long throw
+- builder constructors take the context pattern, `slots` is `slots()`
+- `reload()` keeps pages, `reset()` starts from the first page
 
 ## Usage
 
@@ -86,6 +101,106 @@ Inventory inventory = Inventory.builder()
     All options are optional, instead defaults are used. Even this is a valid inventory (though with no content)
  */
 Inventory emptyInventory = Inventory.builder().build();
+```
+
+</details>
+
+<details>
+<summary>Adding content</summary>
+
+```java
+Inventory inventory = Inventory.builder()
+        .size(AbstractInventory.SIZE.CHEST_9x3)
+        .content(c -> {
+
+            // add new item to slot 10
+            c.slot(10)
+                .material(Material.WOODEN_PICKAXE)
+                .preventModification()
+                .action(event -> event.getWhoClicked().sendMessage("You clicked wooden pickaxe!"))
+                .build();
+
+            // create border
+            DefaultSlots.border(c).slot('#',
+                "#########",
+                "#.......#",
+                "#########"
+            ).build();
+
+            // only run the action on left clicks
+            c.slot(12)
+                .material(Material.COMPASS)
+                .preventModification()
+                .clicks(ClickGroup.LEFT)
+                .action(event -> event.getWhoClicked().sendMessage("You clicked compass!"))
+                .build();
+
+        })
+        .build();
+```
+
+</details>
+
+<details>
+<summary>Patterns, lists and default slots</summary>
+
+```java
+Inventory inventory = Inventory.builder()
+        .size(AbstractInventory.SIZE.CHEST_9x6)
+        .content(c -> {
+
+            // characters of the pattern can be used as slots
+            c.pattern(
+                "#########",
+                "#ooooooo#",
+                "#ooooooo#",
+                "#ooooooo#",
+                "#ooooooo#",
+                "<###x###>"
+            );
+
+            DefaultSlots.border(c).slot('#').build();
+            DefaultSlots.close(c).slot('x').build();
+
+            // list in its own context
+            c.context("list", 0, l -> l.list(List.of(Material.DIAMOND, Material.EMERALD, Material.GOLD_INGOT))
+                .slot('o')
+                .empty(b -> b.slot(22).material(Material.BARRIER).name("Nothing here").build())
+                .each(b -> b.material(b.value).preventModification().build())
+                .build());
+
+            // page buttons go after the list
+            DefaultSlots.prevPage(c, "list").slot('<').build();
+            DefaultSlots.nextPage(c, "list").slot('>').build();
+
+        })
+        .build();
+```
+
+</details>
+
+<details>
+<summary>Data given when opening</summary>
+
+```java
+Inventory inventory = Inventory.builder()
+        .size(AbstractInventory.SIZE.CHEST_9x1)
+
+        // has to be given when opening the first time
+        .data("target", String.class)
+
+        // created from the player if it's not given
+        .data("name", String.class, p -> p.getName() + "'s target")
+
+        .content(c -> {
+            String target = c.data("target");
+            String name = c.data("name");
+            c.slot(4).material(Material.NAME_TAG).name(name).lore(target).preventModification().build();
+            DefaultSlots.border(c).slot(0, 1, 2, 3, 5, 6, 7, 8).build();
+        })
+        .build();
+
+inventory.open(player, data -> data.put("target", "Steve"));
 ```
 
 </details>

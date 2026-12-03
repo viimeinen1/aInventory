@@ -3,10 +3,13 @@ package io.github.viimeinen1.ainventory.Examples;
 import io.github.viimeinen1.ainventory.GUI.Gui;
 import io.github.viimeinen1.ainventory.Inventory.AbstractInventory;
 import io.github.viimeinen1.ainventory.Inventory.Inventory;
+import io.github.viimeinen1.ainventory.Slot.ClickGroup;
+import io.github.viimeinen1.ainventory.Slot.DefaultSlots;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.List;
 import java.util.UUID;
 
 public class README_examples {
@@ -71,24 +74,32 @@ public class README_examples {
         .content(c -> {
 
             // add new item to slot 10
-            c.set(10)
+            c.slot(10)
                 .material(Material.WOODEN_PICKAXE)
                 .action(event -> event.getWhoClicked().sendMessage("You clicked wooden pickaxe!"))
                 .build();
 
-            c.border(Material.GRAY_STAINED_GLASS_PANE,
+            DefaultSlots.border(c).slot('#',
                 "#########",
                 "#.......#",
                 "#########"
-            );
+            ).build();
 
             // create border
-            c.pattern(
+            c.slot('#',
                 "#########",
                 "#.......#",
                 "#########"
             ).material(Material.BLACK_STAINED_GLASS_PANE)
                 .preventModification()
+                .build();
+
+            // only run the action on left clicks
+            c.slot(12)
+                .material(Material.COMPASS)
+                .preventModification()
+                .clicks(ClickGroup.LEFT)
+                .action(event -> event.getWhoClicked().sendMessage("You clicked compass!"))
                 .build();
 
             // create animation
@@ -113,11 +124,67 @@ public class README_examples {
                 .callback(() -> c.player().sendPlainMessage("Hello, World!"))
                 .build();
 
-            c.set(11)
+            c.slot(11)
                 .returnOnClose()
                 .build();
 
         }).build();
+
+    /*
+        Patterns, lists and default slots
+     */
+    Inventory listExample = Inventory.builder()
+        .size(AbstractInventory.SIZE.CHEST_9x6)
+        .content(c -> {
+
+            // characters of the pattern can be used as slots
+            c.pattern(
+                "#########",
+                "#ooooooo#",
+                "#ooooooo#",
+                "#ooooooo#",
+                "#ooooooo#",
+                "<###x###>"
+            );
+
+            DefaultSlots.border(c).slot('#').build();
+            DefaultSlots.close(c).slot('x').build();
+
+            // list in its own context
+            c.context("list", 0, l -> l.list(List.of(Material.DIAMOND, Material.EMERALD, Material.GOLD_INGOT))
+                .slot('o')
+                .empty(b -> b.slot(22).material(Material.BARRIER).name("Nothing here").build())
+                .each(b -> b.material(b.value).preventModification().build())
+                .build());
+
+            // page buttons go after the list
+            DefaultSlots.prevPage(c, "list").slot('<').build();
+            DefaultSlots.nextPage(c, "list").slot('>').build();
+
+        }).build();
+
+    /*
+        Data given when opening
+     */
+    Inventory dataExample = Inventory.builder()
+        .size(AbstractInventory.SIZE.CHEST_9x1)
+
+        // has to be given when opening the first time
+        .data("target", String.class)
+
+        // created from the player if it's not given
+        .data("name", String.class, p -> p.getName() + "'s target")
+
+        .content(c -> {
+            String target = c.data("target");
+            String name = c.data("name");
+            c.slot(4).material(Material.NAME_TAG).name(name).lore(target).preventModification().build();
+            DefaultSlots.border(c).slot(0, 1, 2, 3, 5, 6, 7, 8).build();
+        }).build();
+
+    public void openWithData(Player player) {
+        dataExample.open(player, data -> data.put("target", "Steve"));
+    }
 
     Gui<String> gui = Gui.from(builder -> {
         builder.set("view1").build();
