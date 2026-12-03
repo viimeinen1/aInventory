@@ -80,9 +80,17 @@ public abstract class AbstractInventory {
      * <br><br>
      * Useful for updating inventory if builder functions give different results depending on a state.
      * <br><br>
+     * Context values are kept, see {@link AbstractInventory#reset()}.
+     * <br><br>
      * If nobody is viewing the inventory, the reload will happen the next time someone opens the inventory.
      */
     public abstract void reload();
+
+    /**
+     * Reload this inventory, and set all context values back to <code>0</code>.
+     * Will delete all contents in the inventory that is player placed.
+     */
+    public abstract void reset();
 
     /**
      * Open a view to this inventory for player.

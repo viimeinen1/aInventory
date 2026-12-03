@@ -376,6 +376,8 @@ public class View implements InventoryHolder {
             var group = this.getGroup(context);
             if (!group.dynamicContextMap.containsKey(slot)) group.dynamicContextMap.put(slot, new HashMap<>());
             group.dynamicContextMap.get(slot).put(contextValue, builder);
+
+            if (!group.possibleValues.contains(contextValue)) group.possibleValues.add(contextValue);
         }
     }
 
@@ -577,6 +579,8 @@ public class View implements InventoryHolder {
      * <br><br>
      * Useful for updating inventory if builder functions give different results depending on a state.
      * <br><br>
+     * Context values are kept, see {@link View#reset()}. If a page doesn't exist after the reload, the closest lower page will be shown and the content will be built again for it.
+     * <br><br>
      * If nobody is viewing the inventory, the reload will happen the next time someone opens the inventory.
      */
     public void reload() {
@@ -588,14 +592,61 @@ public class View implements InventoryHolder {
     }
 
     /**
+     * Reload inventory completely, and set all context values back to <code>0</code>.
+     * Will delete all contents in the inventory that is player placed.
+     */
+    public void reset() {
+        resetContextValues();
+        reload();
+    }
+
+    /**
+     * Set all context values to 0
+     */
+    private void resetContextValues() {
+        this.slotGroups.values().forEach(group -> group.value = 0);
+    }
+
+    /**
      * Reload functionality
      */
     private void applyReload() {
+        // current pages
+        var values = new HashMap<String, Integer>();
+        var hadContent = new HashSet<String>();
+        this.slotGroups.forEach((context, group) -> {
+            values.put(context, group.value);
+            if (group.possibleValues.contains(group.value)) hadContent.add(context);
+        });
+
+        build(values);
+
+        // old page is gone, use the closest lower one
+        boolean moved = false;
+        for (var entry : values.entrySet()) {
+            var group = this.slotGroups.get(entry.getKey());
+            if (!hadContent.contains(entry.getKey()) || group == null || group.possibleValues.contains(entry.getValue())) continue;
+            int value = entry.getValue();
+            entry.setValue(group.possibleValues.stream().filter(v -> v <= value).max(Integer::compare).orElse(0));
+            moved = true;
+        }
+        if (moved) build(values);
+        this.reloadOnNextOpen = false;
+
+        write();
+    }
+
+    /**
+     * Clear this view and run the content builder with these context values.
+     *
+     * @param values context values
+     */
+    private void build(Map<String, Integer> values) {
         this.getInventory().clear();
         this.slotGroups.clear();
         this.globalGroup.slots.clear();
         this.globalGroup.dynamicContextMap.clear();
-        this.reloadOnNextOpen = false;
+        values.forEach((context, value) -> getGroup(context).value = value);
 
         content.run(new View.ContentBuilder(
             this,
@@ -603,8 +654,7 @@ public class View implements InventoryHolder {
             0,
             this.player
         ));
-
-        write();
+        this.slotGroups.values().removeIf(group -> group.slots.isEmpty() && group.dynamicContextMap.isEmpty());
     }
 
     /**
@@ -768,10 +818,7 @@ public class View implements InventoryHolder {
     public boolean hasNext(String context) {
         var group = this.slotGroups.get(context);
         if (group == null) return false;
-        for (var slot : group.slots.values()) {
-            if (slot.slotMap.containsKey(group.value + 1)) return true;
-        }
-        return false;
+        return group.possibleValues.contains(group.value + 1);
     }
 
     /**
@@ -782,10 +829,7 @@ public class View implements InventoryHolder {
     public boolean hasPrev(String context) {
         var group = this.slotGroups.get(context);
         if (group == null) return false;
-        for (var slot : group.slots.values()) {
-            if (slot.slotMap.containsKey(group.value - 1)) return true;
-        }
-        return false;
+        return group.possibleValues.contains(group.value - 1);
     }
 
     /**
@@ -797,10 +841,7 @@ public class View implements InventoryHolder {
     public boolean hasContextValue(String context, int value) {
         var group = this.slotGroups.get(context);
         if (group == null) return false;
-        for (var slot : group.slots.values()) {
-            if (slot.slotMap.containsKey(value)) return true;
-        }
-        return false;
+        return group.possibleValues.contains(value);
     }
 
     /**

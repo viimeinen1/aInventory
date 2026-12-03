@@ -43,6 +43,8 @@ public class Inventory extends AbstractInventory {
      * <br><br>
      * Useful for updating inventory if builder functions give different results depending on a state.
      * <br><br>
+     * Context values are kept, see {@link AbstractInventory#reset()}.
+     * <br><br>
      * If nobody is viewing the inventory, the reload will happen the next time someone opens the inventory.
      * <br><br>
      * To reload only single player's view, use {@link Inventory#getView(HumanEntity)} and reload the view itself.
@@ -50,6 +52,17 @@ public class Inventory extends AbstractInventory {
     @Override
     public void reload() {
         this.views.values().forEach(View::reload);
+    }
+
+    /**
+     * Reload this inventory, and set all context values back to <code>0</code>.
+     * Will delete all contents in the inventory that is player placed.
+     * <br><br>
+     * To reset only single player's view, use {@link Inventory#getView(HumanEntity)} and reset the view itself.
+     */
+    @Override
+    public void reset() {
+        this.views.values().forEach(View::reset);
     }
 
     /**
