@@ -12,8 +12,12 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -115,6 +119,21 @@ public class Slot {
         public final boolean clearOnWrite;
 
         /**
+         * Clicks the action runs on, all if empty and runOnDrag is false
+         */
+        public final Set<ClickType> clicks;
+
+        /**
+         * If the action runs on drags
+         */
+        public final boolean runOnDrag;
+
+        /**
+         * Inventory actions the action runs on, all if empty
+         */
+        public final Set<InventoryAction> actions;
+
+        /**
          * Create a new SubSlot
          *
          * @param builder SubSlot builder
@@ -129,6 +148,9 @@ public class Slot {
             this.preventTake = builder.preventTake;
             this.placeholder = builder.placeholder;
             this.clearOnWrite = false;
+            this.clicks = Set.copyOf(builder.clicks);
+            this.runOnDrag = builder.runOnDrag;
+            this.actions = Set.copyOf(builder.actions);
         }
 
         /**
@@ -145,6 +167,9 @@ public class Slot {
             this.preventTake = dynamicBuilder.preventTake;
             this.placeholder = dynamicBuilder.placeholder;
             this.clearOnWrite = dynamicBuilder.clearOnWrite;
+            this.clicks = Set.copyOf(dynamicBuilder.clicks);
+            this.runOnDrag = dynamicBuilder.runOnDrag;
+            this.actions = Set.copyOf(dynamicBuilder.actions);
         }
 
         /**
@@ -168,6 +193,34 @@ public class Slot {
          */
         public void write(Inventory inventory, int slot) {
             if (storage == null) inventory.setItem(slot, this.item);
+        }
+
+        /**
+         * Run click action if the click isn't filtered out. This should never be manually run.
+         *
+         * @param event click event
+         */
+        @ApiStatus.Internal
+        public void click(InventoryClickEvent event) {
+            boolean filtered = !clicks.isEmpty() || runOnDrag;
+            if (filtered && !clicks.contains(event.getClick())) return;
+            run(event);
+        }
+
+        /**
+         * Run click action for items dragged into this slot. This should never be manually run.
+         *
+         * @param event click event made from the drag
+         */
+        @ApiStatus.Internal
+        public void drag(InventoryClickEvent event) {
+            if (!clicks.isEmpty() && !runOnDrag) return;
+            run(event);
+        }
+
+        private void run(InventoryClickEvent event) {
+            if (!actions.isEmpty() && !actions.contains(event.getAction())) return;
+            action.run(event);
         }
 
         /**
@@ -198,6 +251,12 @@ public class Slot {
             protected ItemStack item = ItemStack.empty();
             /** Click action */
             protected ItemClick action = null;
+            /** clicks the action is run on */
+            protected final Set<ClickType> clicks = EnumSet.noneOf(ClickType.class);
+            /** if the action is run when items are dragged over the slot */
+            protected boolean runOnDrag = false;
+            /** inventory actions the action is run on */
+            protected final Set<InventoryAction> actions = EnumSet.noneOf(InventoryAction.class);
             /** requirement */
             protected ItemRequirement requirement = null;
             /** should the modification of this slot be prevented */
@@ -391,12 +450,61 @@ public class Slot {
 
             /**
              * Action run when this slot is clicked
+             * <br><br>
+             * Calling this again replaces the action.
              *
              * @param action click action
              * @return this builder
              */
             public T action(@NotNull ItemClick action) {
                 this.action = action;
+                return self();
+            }
+
+            /**
+             * Only run the click action on these clicks. Default is all clicks.<br>
+             * Calling this again replaces the clicks.
+             * <br><br>
+             * Filtered clicks don't run the action, so it can't cancel them.
+             * Use {@link AbstractBuilder#require(ItemRequirement)} or the prevents to keep items out of the slot.
+             *
+             * @param clicks click types
+             * @return this builder
+             */
+            public T clicks(@NotNull ClickType... clicks) {
+                this.clicks.clear();
+                this.clicks.addAll(Arrays.asList(clicks));
+                this.runOnDrag = false;
+                return self();
+            }
+
+            /**
+             * Only run the click action on these click groups. Works like {@link AbstractBuilder#clicks(ClickType...)}.<br>
+             * {@link ClickGroup#DRAG} runs it for every slot items are dragged into.
+             *
+             * @param groups click groups
+             * @return this builder
+             */
+            public T clicks(@NotNull ClickGroup... groups) {
+                this.clicks.clear();
+                this.runOnDrag = false;
+                for (var group : groups) {
+                    this.clicks.addAll(group.clicks());
+                    if (group == ClickGroup.DRAG) this.runOnDrag = true;
+                }
+                return self();
+            }
+
+            /**
+             * Only run the click action on these inventory actions. Calling this again replaces the actions.<br>
+             * If clicks are set too, both have to match.
+             *
+             * @param actions inventory actions
+             * @return this builder
+             */
+            public T actions(@NotNull InventoryAction... actions) {
+                this.actions.clear();
+                this.actions.addAll(Arrays.asList(actions));
                 return self();
             }
 

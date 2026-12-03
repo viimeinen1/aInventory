@@ -979,7 +979,7 @@ public class View implements InventoryHolder {
 
             // click on empty slot
             case NOTHING -> {
-                if (slot.action != null) slot.action.run(event);
+                if (slot.action != null) slot.click(event);
             }
 
             // placing to empty slot
@@ -1002,7 +1002,7 @@ public class View implements InventoryHolder {
                     if (slot.preventModification) event.setCancelled(true);
                     // if there's no player placed items in the slot, and the item is only placeholder; block
                     if (slot.storage == null && slot.placeholder) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) slot.click(event);
 
                     // if we took everything, storage has to be false
                     if (!event.isCancelled() && takesAll(event)) removeStorage(event.getSlot());
@@ -1016,7 +1016,7 @@ public class View implements InventoryHolder {
                 else if (slot.preventTake && slot.storage != null) event.setCancelled(true);
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) slot.click(event);
 
                     if (!event.isCancelled()) {
                         // phantom take; remove from cursor on next tick (if the event goes through)
@@ -1047,7 +1047,7 @@ public class View implements InventoryHolder {
                 else if (slot.preventTake && slot.storage != null) event.setCancelled(true);
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) slot.click(event);
                     if (!event.isCancelled()) {
                         // phantom remove; remove from slot on next tick (if the event goes through)
                         // do same if slot is placeholder and there's no player placed items in the slot
@@ -1073,7 +1073,7 @@ public class View implements InventoryHolder {
                 // no prevents
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) slot.click(event);
 
                     // if we took everything, storage has to be false
                     if (!event.isCancelled() && takesAll(event)) removeStorage(event.getSlot());
@@ -1085,7 +1085,7 @@ public class View implements InventoryHolder {
                 if (slot.preventTake) event.setCancelled(true);
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) slot.click(event);
                 }
             }
 
@@ -1097,7 +1097,7 @@ public class View implements InventoryHolder {
                 // no prevents
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) slot.click(event);
 
                     // if we took everything, storage has to be false
                     if (!event.isCancelled() && takesAll(event)) removeStorage(event.getSlot());
@@ -1130,7 +1130,7 @@ public class View implements InventoryHolder {
         // no prevents
         else {
             if (slot.preventModification) event.setCancelled(true);
-            if (slot.action != null) slot.action.run(event);
+            if (slot.action != null) slot.click(event);
 
             // if we placed an item, we set storage to true
             if (!event.isCancelled()) slot.storage = event.getWhoClicked().getUniqueId();
@@ -1214,7 +1214,7 @@ public class View implements InventoryHolder {
                 var slot = slotList.get(i);
                 if (slot != null) {
                     if (slot.action != null) {
-                        slot.action.run(event);
+                        slot.click(event);
                         if (event.isCancelled()) {
                             event.setCancelled(false);
                             continue;
@@ -1264,7 +1264,7 @@ public class View implements InventoryHolder {
                     var slot = slotList.get(i);
                     if (slot != null) {
                         if (slot.action != null) {
-                            slot.action.run(event);
+                            slot.click(event);
                             if (event.isCancelled()) {
                                 event.setCancelled(false);
                                 continue;
@@ -1321,7 +1321,7 @@ public class View implements InventoryHolder {
             if (slot != null) {
                 if (slot.preventTake || slot.preventModification) return cursorItem.getAmount();
                 if (slot.action != null) {
-                    slot.action.run(event);
+                    slot.click(event);
                     if (event.isCancelled()) {
                         event.setCancelled(false);
                         return cursorItem.getAmount();
@@ -1392,7 +1392,7 @@ public class View implements InventoryHolder {
 
             // trigger action right before setting the item
             if (subSlot != null && subSlot.action != null) {
-                subSlot.action.run(event);
+                subSlot.click(event);
                 if (event.isCancelled()) {
                     event.setCancelled(false);
                     continue; // don't add if action doesn't pass
@@ -1446,7 +1446,7 @@ public class View implements InventoryHolder {
                     if (subSlot.action != null) {
                         @SuppressWarnings("UnstableApiUsage")
                         var e = new InventoryClickEvent(event.getView(), InventoryType.SlotType.CONTAINER, slot, ClickType.UNKNOWN, InventoryAction.PLACE_SOME);
-                        subSlot.action.run(e);
+                        subSlot.drag(e);
                         if (e.isCancelled()) {
                             continue;
                         }
