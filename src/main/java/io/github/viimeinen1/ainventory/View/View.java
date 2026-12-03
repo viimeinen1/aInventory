@@ -909,32 +909,12 @@ public class View implements InventoryHolder {
             }
 
             // placing to empty slot
-            case PLACE_ALL, PLACE_ONE, PLACE_SOME, PLACE_FROM_BUNDLE -> {
-                var item = event.getCursor();
+            case PLACE_ALL, PLACE_ONE, PLACE_SOME -> onPlace(event, slot, slot.requirement == null || slot.requirement.isAllowed(event.getCursor()));
 
-                // check for bundle
-                var contents = item.getData(DataComponentTypes.BUNDLE_CONTENTS);
-                if (contents != null) {
-                    if (contents.contents().isEmpty()) return;
-
-                    // the first item returned from contents should be the item placed into the slot.
-                    item = contents.contents().getFirst();
-                }
-
-                // wrong kind of item
-                if (slot.requirement != null && !slot.requirement.isAllowed(item)) event.setCancelled(true);
-
-                // no placing
-                else if (slot.preventPlace) event.setCancelled(true);
-
-                // no prevents
-                else {
-                    if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
-
-                    // if we placed an item, we set storage to true
-                    if (!event.isCancelled()) slot.storage = event.getWhoClicked().getUniqueId();
-                }
+            // any item in the bundle can come out
+            case PLACE_FROM_BUNDLE -> {
+                var contents = event.getCursor().getData(DataComponentTypes.BUNDLE_CONTENTS);
+                onPlace(event, slot, slot.requirement == null || contents == null || contents.contents().stream().allMatch(slot.requirement::isAllowed));
             }
 
             // picking up
@@ -1056,6 +1036,30 @@ public class View implements InventoryHolder {
             case DROP_ALL_CURSOR, DROP_ONE_CURSOR -> {
                 // just drop them if you want
             }
+        }
+    }
+
+    /**
+     * Handle placing items to a slot.
+     *
+     * @param event click event
+     * @param slot clicked slot
+     * @param allowed if the placed item passes the requirement
+     */
+    private void onPlace(InventoryClickEvent event, Slot.SubSlot slot, boolean allowed) {
+        // wrong kind of item
+        if (!allowed) event.setCancelled(true);
+
+        // no placing
+        else if (slot.preventPlace) event.setCancelled(true);
+
+        // no prevents
+        else {
+            if (slot.preventModification) event.setCancelled(true);
+            if (slot.action != null) slot.action.run(event);
+
+            // if we placed an item, we set storage to true
+            if (!event.isCancelled()) slot.storage = event.getWhoClicked().getUniqueId();
         }
     }
 
