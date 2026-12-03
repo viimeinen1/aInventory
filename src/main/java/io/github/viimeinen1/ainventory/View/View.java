@@ -297,9 +297,8 @@ public class View implements InventoryHolder {
             return globalGroup.slots.get(slot).slotMap.get(0);
         }
         for (SlotGroup group : this.slotGroups.values()) {
-            if (group.hasSlot(slot)) {
-                return group.getCurrent(slot);
-            }
+            var current = group.getCurrent(slot);
+            if (current != null) return current;
         }
         return null;
     }
@@ -471,10 +470,13 @@ public class View implements InventoryHolder {
         for (int slotNum : slots) {
             runDynamicBuilder(this.globalGroup, slotNum);
             if (writeToSlot(inventory, this.globalGroup, slotNum)) continue; // display only global if it exists
+            boolean written = false;
             for (var group : this.slotGroups.values()) {
                 runDynamicBuilder(group, slotNum);
-                if (writeToSlot(inventory, group, slotNum)) break; // display first possible value
+                written = writeToSlot(inventory, group, slotNum);
+                if (written) break; // display first possible value
             }
+            if (!written && hasSlot(slotNum)) inventory.clear(slotNum);
         }
         if (update) update();
     }
@@ -489,8 +491,21 @@ public class View implements InventoryHolder {
     private boolean writeToSlot(Inventory inv, SlotGroup group, int slotNum) {
         if (group == null) return false;
         var slot = group.slots.get(slotNum);
-        if (slot == null) return false;
+        if (slot == null || !slot.slotMap.containsKey(group.value)) return false;
         return slot.write(inv, group.value, slotNum);
+    }
+
+    /**
+     * If any context of this view has this slot.
+     * @param slot slot
+     * @return true if the slot is used
+     */
+    private boolean hasSlot(int slot) {
+        if (this.globalGroup.hasSlot(slot)) return true;
+        for (var group : this.slotGroups.values()) {
+            if (group.hasSlot(slot)) return true;
+        }
+        return false;
     }
 
     /**
