@@ -35,11 +35,12 @@ public class InventoryListener implements Listener {
      * Register listener for aInventory.
      * Without initializing the listener, the click functions will not work.
      * <br><br>
-     * Will fail silently if this listener was already initialized
+     * Will fail silently if this listener was already initialized, or if the plugin is disabled
      */
     public static void registerListener() {
         if (initialized) return;
         var plugin = JavaPlugin.getProvidingPlugin(InventoryListener.class);
+        if (!plugin.isEnabled()) return;
         plugin.getServer().getPluginManager().registerEvents(instance, plugin);
         initialized = true;
     }
@@ -50,6 +51,7 @@ public class InventoryListener implements Listener {
     public static void unregisterListener() {
         if (!initialized) return;
         HandlerList.unregisterAll(instance);
+        initialized = false;
     }
 
     /**
