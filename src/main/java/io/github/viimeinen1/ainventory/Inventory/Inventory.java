@@ -89,6 +89,7 @@ public class Inventory extends AbstractInventory {
                 this.inventoryBuilder.close,
                 this.inventoryBuilder.whitelisted,
                 this.inventoryBuilder.whitelist,
+                this.inventoryBuilder.data,
                 player
             );
             this.views.put(player.getUniqueId(), view);

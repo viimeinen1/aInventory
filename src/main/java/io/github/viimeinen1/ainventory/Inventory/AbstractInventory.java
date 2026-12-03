@@ -102,6 +102,16 @@ public abstract class AbstractInventory {
     }
 
     /**
+     * Give data to the view of player, and open it. Starts from the first page like {@link AbstractInventory#reset()}.
+     *
+     * @param player player
+     * @param data data editor
+     */
+    public void open(@NotNull HumanEntity player, @NotNull DataEditor data) {
+        getView(player).open(player, data);
+    }
+
+    /**
      * Get new builder for inventory
      *
      * @return new builder
@@ -132,6 +142,8 @@ public abstract class AbstractInventory {
         protected boolean whitelisted = false;
         /** whitelisted players */
         protected Set<UUID> whitelist = new HashSet<>();
+        /** data declared for views */
+        protected Map<String, View.Data.Type<?>> data = new HashMap<>();
 
         /**
          * Inventory builder
@@ -223,6 +235,37 @@ public abstract class AbstractInventory {
          */
         public Builder whitelist(UUID... uuid) {
             this.whitelist.addAll(Arrays.asList(uuid));
+            return this;
+        }
+
+        /**
+         * Add data that has to be given when opening with {@link AbstractInventory#open(HumanEntity, DataEditor)}.
+         * <br><br>
+         * If the content reads it before it's given, the inventory won't open.
+         *
+         * @param key key of the data
+         * @param dataClass class of the data
+         * @return this builder
+         * @param <T> type of the data
+         */
+        public <T> Builder data(@NotNull String key, @NotNull Class<T> dataClass) {
+            return data(key, dataClass, null);
+        }
+
+        /**
+         * Add data that will be created with creator when it's not given. It will be created again on every reload.
+         * <br><br>
+         * If the content reads it before it's given and the creator returns null, the inventory won't open.
+         *
+         * @param key key of the data
+         * @param dataClass class of the data
+         * @param creator creates the data if it's not given
+         * @return this builder
+         * @param <T> type of the data
+         */
+        public <T> Builder data(@NotNull String key, @NotNull Class<T> dataClass, @Nullable DataCreator<T> creator) {
+            if (dataClass.isPrimitive()) throw new IllegalArgumentException("data type can't be primitive");
+            this.data.put(key, new View.Data.Type<>(dataClass, creator));
             return this;
         }
 

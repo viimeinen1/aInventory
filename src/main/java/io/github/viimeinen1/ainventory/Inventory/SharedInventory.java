@@ -87,6 +87,7 @@ public class SharedInventory extends AbstractInventory {
                 this.inventoryBuilder.close,
                 this.inventoryBuilder.whitelisted,
                 this.inventoryBuilder.whitelist,
+                this.inventoryBuilder.data,
                 null
             );
         }

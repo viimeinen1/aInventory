@@ -13,6 +13,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.inventory.*;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -140,6 +141,85 @@ public class View implements InventoryHolder {
         }
     }
 
+    /**
+     * Data of a view, declared in the inventory builder.
+     * Data given when opening stays until it's given again.
+     */
+    public static class Data {
+
+        /**
+         * Declared data
+         *
+         * @param dataClass class of the data
+         * @param creator creator of the data, or null
+         * @param <T> type of the data
+         */
+        @ApiStatus.Internal
+        public record Type<T>(@NotNull Class<T> dataClass, @Nullable DataCreator<T> creator) {}
+
+        private final Map<String, Type<?>> types;
+        private final HumanEntity player;
+        private final Map<String, Object> given = new HashMap<>();
+        private final Map<String, Object> created = new HashMap<>();
+
+        /**
+         * Create data for a view
+         *
+         * @param types declared data
+         * @param player player of the view, or null
+         */
+        @ApiStatus.Internal
+        public Data(@NotNull Map<String, Type<?>> types, @Nullable HumanEntity player) {
+            this.types = types;
+            this.player = player;
+        }
+
+        /**
+         * Give data to the view
+         *
+         * @param key key of the data
+         * @param value data
+         * @return this
+         */
+        public Data put(@NotNull String key, @NotNull Object value) {
+            var type = types.get(key);
+            if (type == null) throw new IllegalArgumentException("no data with key " + key);
+            if (!type.dataClass().isInstance(value)) throw new IllegalArgumentException("data " + key + " has to be " + type.dataClass().getSimpleName());
+            given.put(key, value);
+            return this;
+        }
+
+        /**
+         * Get data. If it wasn't given, it will be created with the creator.
+         * Created data will be created again on every reload.
+         *
+         * @param key key of the data
+         * @return data
+         * @param <T> type of the data
+         * @throws MissingDataException if there is no data
+         */
+        @SuppressWarnings("unchecked")
+        public <T> @NotNull T get(@NotNull String key) {
+            var type = types.get(key);
+            if (type == null) throw new IllegalArgumentException("no data with key " + key);
+            if (given.containsKey(key)) return (T) given.get(key);
+            var creator = type.creator();
+            if (!created.containsKey(key) && creator != null) created.put(key, creator.run(player));
+            var value = created.get(key);
+            if (value == null) throw new MissingDataException(key);
+            return (T) value;
+        }
+    }
+
+    /**
+     * Thrown when data is read, but it wasn't given or created
+     */
+    public static class MissingDataException extends RuntimeException {
+        private MissingDataException(String key) {
+            super("no data for " + key);
+        }
+    }
+
     private final Set<UUID> viewers = new HashSet<>();
 
     private final org.bukkit.inventory.Inventory inventory;
@@ -154,11 +234,13 @@ public class View implements InventoryHolder {
     private final boolean whitelisted;
     private final Set<UUID> whitelist;
     private final HumanEntity player;
+    private final Data data;
 
     private final HashMap<String, Animation> animations = new HashMap<>();
     private Animation currentAnimation = null;
 
     private boolean reloadOnNextOpen = false;
+    private boolean deleting = false;
 
     private final HashMap<UUID, ItemStack> pendingCursors = new HashMap<>();
     private final Set<subSlotCoordinate> pendingRemovalSlots = new HashSet<>();
@@ -180,6 +262,7 @@ public class View implements InventoryHolder {
      * @param close close action
      * @param whitelisted if this view is whitelisted
      * @param whitelist whitelisted players
+     * @param data data declared for this view
      * @param player player associated with this view (the view will be built using this player)
      */
     public <T extends AbstractInventory> View(
@@ -193,6 +276,7 @@ public class View implements InventoryHolder {
         @Nullable InventoryClose close,
         boolean whitelisted,
         Set<UUID> whitelist,
+        @NotNull Map<String, Data.Type<?>> data,
         @Nullable HumanEntity player
     ) {
         this.InventoryRef = InventoryRef;
@@ -205,6 +289,7 @@ public class View implements InventoryHolder {
         this.whitelist = whitelist;
         this.slotGroups = new HashMap<>();
         this.player = player;
+        this.data = new Data(data, player);
 
         this.inventory = Bukkit.createInventory(this, size.size(), title);
 
@@ -222,6 +307,16 @@ public class View implements InventoryHolder {
      * Delete this view. Closes all viewers' GUIs, and removes view from the inventory linked to this.
      */
     public void delete() {
+        forget();
+
+        this.inventory.close();
+        this.viewers.clear();
+    }
+
+    /**
+     * Remove this view from its inventory and from the views of its player.
+     */
+    private void forget() {
         if (this.InventoryRef != null) {
             if (this.InventoryRef instanceof io.github.viimeinen1.ainventory.Inventory.Inventory inv) {
                 inv.views.remove(player.getUniqueId(), this);
@@ -233,9 +328,6 @@ public class View implements InventoryHolder {
             var views = Storage.playerViews.get(player.getUniqueId());
             if (views != null) views.remove(this);
         }
-
-        this.inventory.close();
-        this.viewers.clear();
     }
 
     /**
@@ -521,12 +613,12 @@ public class View implements InventoryHolder {
         var valueMap = group.dynamicContextMap.get(slot);
         if (valueMap == null) return;
         if (!valueMap.containsKey(group.value)) return;
-        valueMap.get(group.value).run(new Slot.SubSlot.DynamicBuilder(
+        runAction(null, () -> valueMap.get(group.value).run(new Slot.SubSlot.DynamicBuilder(
             this,
             group.context,
             group.value,
             slot
-        ));
+        )));
     }
 
     /**
@@ -555,13 +647,50 @@ public class View implements InventoryHolder {
     /**
      * Open this view for player.
      * Will also trigger {@link View#write()}.
+     * <br><br>
+     * If the content reads data that doesn't exist, the view will not open and will get deleted.
      *
      * @param player player
      */
     public void open(@NotNull HumanEntity player) {
-        if (reloadOnNextOpen) applyReload();
-        else write();
+        try {
+            if (reloadOnNextOpen) applyReload();
+            else write();
+        } catch (MissingDataException e) {
+            deleteOnNextTick();
+            return;
+        }
+        if (deleting) return;
         player.openInventory(this.inventory);
+    }
+
+    /**
+     * Give data to this view and open it for player. Resets the view like {@link View#reset()}.
+     * <br><br>
+     * If the view is open, items in returnOnClose slots are given back to their viewers first.
+     * On shared inventories the view is rebuilt for every viewer. If player has it open already, it's rebuilt without opening it again.
+     * Nothing will happen if player can't open this view.
+     *
+     * @param player player
+     * @param data data editor
+     */
+    public void open(@NotNull HumanEntity player, @NotNull DataEditor data) {
+        if (!mayOpen(player)) return;
+        data.run(this.data);
+        this.inventory.getViewers().forEach(this::returnItems);
+        resetContextValues();
+        this.reloadOnNextOpen = true;
+        if (this.inventory.getViewers().contains(player)) reload();
+        else open(player);
+    }
+
+    /**
+     * Get data of this view
+     *
+     * @return data
+     */
+    public @NotNull Data data() {
+        return this.data;
     }
 
     /**
@@ -588,7 +717,53 @@ public class View implements InventoryHolder {
             this.reloadOnNextOpen = true;
             return;
         }
-        applyReload();
+        try {
+            applyReload();
+        } catch (MissingDataException e) {
+            deleteOnNextTick();
+        }
+    }
+
+    /**
+     * Remove this view now, block its clicks and close it on next tick.
+     */
+    private void deleteOnNextTick() {
+        if (deleting) return;
+        this.deleting = true;
+        forget();
+        runOnNextTick(this::delete);
+    }
+
+    /**
+     * Run an action, callback or dynamic builder. Missing data cancels the event and deletes this view.
+     *
+     * @param event event to cancel, or null
+     * @param action action to run
+     */
+    private void runAction(@Nullable Cancellable event, Runnable action) {
+        try {
+            action.run();
+        } catch (MissingDataException e) {
+            if (event != null) event.setCancelled(true);
+            deleteOnNextTick();
+        }
+    }
+
+    /**
+     * Check the requirement of a slot. Missing data deletes this view.
+     *
+     * @param slot slot
+     * @param item item to check
+     * @return true if the item is allowed
+     */
+    private boolean allows(Slot.SubSlot slot, @Nullable ItemStack item) {
+        if (slot.requirement == null) return true;
+        try {
+            return slot.requirement.isAllowed(item);
+        } catch (MissingDataException e) {
+            deleteOnNextTick();
+            return false;
+        }
     }
 
     /**
@@ -619,6 +794,7 @@ public class View implements InventoryHolder {
             if (group.possibleValues.contains(group.value)) hadContent.add(context);
         });
 
+        this.data.created.clear();
         build(values);
 
         // old page is gone, use the closest lower one
@@ -864,14 +1040,23 @@ public class View implements InventoryHolder {
         // stop if event was canceled by some other plugin
         if (event.isCancelled()) return;
 
-        if (whitelisted && !whitelist.contains(event.getPlayer().getUniqueId())) event.setCancelled(true);
-        else if (!(event.getPlayer() instanceof Player pl)) event.setCancelled(true);
-        else if (requirement != null && !requirement.run(pl)) event.setCancelled(true);
+        if (!mayOpen(event.getPlayer())) event.setCancelled(true);
         else if (this.viewers.contains(event.getPlayer().getUniqueId())) event.setCancelled(true); // prevent reopening inventory if it wasn't closed
         else {
             if (open == null) return;
-            open.run(event);
+            runAction(event, () -> open.run(event));
         }
+    }
+
+    /**
+     * If player passes the whitelist and the requirement of this view.
+     *
+     * @param player player
+     * @return true if player can open this view
+     */
+    private boolean mayOpen(HumanEntity player) {
+        if (whitelisted && !whitelist.contains(player.getUniqueId())) return false;
+        return player instanceof Player pl && (requirement == null || requirement.run(pl));
     }
 
     /**
@@ -896,21 +1081,30 @@ public class View implements InventoryHolder {
         if (pendingCursor != null) event.getPlayer().setItemOnCursor(pendingCursor);
 
         // return slots with storage and return flag
+        returnItems(event.getPlayer());
+
+        if (this.close != null) runAction(null, () -> this.close.run(event));
+        this.viewers.remove(event.getPlayer().getUniqueId());
+    }
+
+    /**
+     * Give back items in slots with returnOnClose that player has placed.
+     *
+     * @param player player
+     */
+    private void returnItems(HumanEntity player) {
         for (int i = 0; i < this.inventory.getSize(); i++) {
             var slot = getCurrent(i);
             if (slot == null) continue;
             if (!slot.returnOnClose) continue;
-            if (!event.getPlayer().getUniqueId().equals(slot.storage)) continue;
+            if (!player.getUniqueId().equals(slot.storage)) continue;
 
             var item = removeStorage(i);
             if (item == null) continue;
             this.inventory.clear(i);
-            event.getPlayer().getInventory().addItem(item)
-                .values().forEach(leftover -> event.getPlayer().dropItem(leftover));
+            player.getInventory().addItem(item)
+                .values().forEach(leftover -> player.dropItem(leftover));
         }
-
-        if (this.close != null) this.close.run(event);
-        this.viewers.remove(event.getPlayer().getUniqueId());
     }
 
     /*
@@ -929,6 +1123,11 @@ public class View implements InventoryHolder {
      */
     @ApiStatus.Internal
     public void onClick(InventoryClickEvent event) {
+        // deleted on next tick
+        if (deleting) {
+            event.setCancelled(true);
+            return;
+        }
 
         // stop if event was canceled by some other plugin
         if (event.isCancelled()) return;
@@ -953,7 +1152,11 @@ public class View implements InventoryHolder {
         }
 
         // default action
-        if (this.onClick != null) this.onClick.run(event);
+        if (this.onClick != null) runAction(event, () -> this.onClick.run(event));
+        if (deleting) {
+            event.setCancelled(true);
+            return;
+        }
 
         var action = event.getAction();
 
@@ -979,16 +1182,16 @@ public class View implements InventoryHolder {
 
             // click on empty slot
             case NOTHING -> {
-                if (slot.action != null) slot.click(event);
+                if (slot.action != null) runAction(event, () -> slot.click(event));
             }
 
             // placing to empty slot
-            case PLACE_ALL, PLACE_ONE, PLACE_SOME -> onPlace(event, slot, slot.requirement == null || slot.requirement.isAllowed(event.getCursor()));
+            case PLACE_ALL, PLACE_ONE, PLACE_SOME -> onPlace(event, slot, allows(slot, event.getCursor()));
 
             // any item in the bundle can come out
             case PLACE_FROM_BUNDLE -> {
                 var contents = event.getCursor().getData(DataComponentTypes.BUNDLE_CONTENTS);
-                onPlace(event, slot, slot.requirement == null || contents == null || contents.contents().stream().allMatch(slot.requirement::isAllowed));
+                onPlace(event, slot, contents == null ? allows(slot, event.getCursor()) : contents.contents().stream().allMatch(item -> allows(slot, item)));
             }
 
             // picking up
@@ -1002,7 +1205,7 @@ public class View implements InventoryHolder {
                     if (slot.preventModification) event.setCancelled(true);
                     // if there's no player placed items in the slot, and the item is only placeholder; block
                     if (slot.storage == null && slot.placeholder) event.setCancelled(true);
-                    if (slot.action != null) slot.click(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
 
                     // if we took everything, storage has to be false
                     if (!event.isCancelled() && takesAll(event)) removeStorage(event.getSlot());
@@ -1011,12 +1214,12 @@ public class View implements InventoryHolder {
 
             // swapping (both place and pick up)
             case SWAP_WITH_CURSOR -> {
-                if (slot.requirement != null && !slot.requirement.isAllowed(event.getCursor())) event.setCancelled(true);
+                if (!allows(slot, event.getCursor())) event.setCancelled(true);
                 else if (slot.preventPlace) event.setCancelled(true);
                 else if (slot.preventTake && slot.storage != null) event.setCancelled(true);
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.click(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
 
                     if (!event.isCancelled()) {
                         // phantom take; remove from cursor on next tick (if the event goes through)
@@ -1037,7 +1240,7 @@ public class View implements InventoryHolder {
                     var replacement = event.getHotbarButton() == -1
                         ? event.getWhoClicked().getInventory().getItemInOffHand()
                         : event.getWhoClicked().getInventory().getItem(event.getHotbarButton());
-                    if (replacement != null && !replacement.isEmpty() && !slot.requirement.isAllowed(replacement)) {
+                    if (replacement != null && !replacement.isEmpty() && !allows(slot, replacement)) {
                         event.setCancelled(true);
                         return;
                     }
@@ -1047,7 +1250,7 @@ public class View implements InventoryHolder {
                 else if (slot.preventTake && slot.storage != null) event.setCancelled(true);
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.click(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
                     if (!event.isCancelled()) {
                         // phantom remove; remove from slot on next tick (if the event goes through)
                         // do same if slot is placeholder and there's no player placed items in the slot
@@ -1073,7 +1276,7 @@ public class View implements InventoryHolder {
                 // no prevents
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.click(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
 
                     // if we took everything, storage has to be false
                     if (!event.isCancelled() && takesAll(event)) removeStorage(event.getSlot());
@@ -1085,7 +1288,7 @@ public class View implements InventoryHolder {
                 if (slot.preventTake) event.setCancelled(true);
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.click(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
                 }
             }
 
@@ -1097,7 +1300,7 @@ public class View implements InventoryHolder {
                 // no prevents
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.click(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
 
                     // if we took everything, storage has to be false
                     if (!event.isCancelled() && takesAll(event)) removeStorage(event.getSlot());
@@ -1130,7 +1333,7 @@ public class View implements InventoryHolder {
         // no prevents
         else {
             if (slot.preventModification) event.setCancelled(true);
-            if (slot.action != null) slot.click(event);
+            if (slot.action != null) runAction(event, () -> slot.click(event));
 
             // if we placed an item, we set storage to true
             if (!event.isCancelled()) slot.storage = event.getWhoClicked().getUniqueId();
@@ -1164,7 +1367,7 @@ public class View implements InventoryHolder {
 
         // onClick action
         if (pluginInventory) {
-            if (this.onClick != null) this.onClick.run(event);
+            if (this.onClick != null) runAction(event, () -> this.onClick.run(event));
             if (event.isCancelled()) return;
         }
 
@@ -1207,14 +1410,14 @@ public class View implements InventoryHolder {
 
             // non-max-stack items
             for (int i : sortedSlots) {
-                if (cursorItem.getAmount() >= cursorItem.getMaxStackSize()) {break;}
+                if (deleting || cursorItem.getAmount() >= cursorItem.getMaxStackSize()) {break;}
                 var item = itemList.get(i);
                 if (item.getAmount() == item.getMaxStackSize()) continue;
 
                 var slot = slotList.get(i);
                 if (slot != null) {
                     if (slot.action != null) {
-                        slot.click(event);
+                        runAction(event, () -> slot.click(event));
                         if (event.isCancelled()) {
                             event.setCancelled(false);
                             continue;
@@ -1257,14 +1460,14 @@ public class View implements InventoryHolder {
             // repeat for max-stacks
             if (cursorItem.getAmount() < cursorItem.getMaxStackSize()) {
                 for (int i : sortedSlots) {
-                    if (cursorItem.getAmount() >= cursorItem.getMaxStackSize()) {break;}
+                    if (deleting || cursorItem.getAmount() >= cursorItem.getMaxStackSize()) {break;}
                     var item = itemList.get(i);
                     if (item.getAmount() != item.getMaxStackSize()) continue;
 
                     var slot = slotList.get(i);
                     if (slot != null) {
                         if (slot.action != null) {
-                            slot.click(event);
+                            runAction(event, () -> slot.click(event));
                             if (event.isCancelled()) {
                                 event.setCancelled(false);
                                 continue;
@@ -1321,7 +1524,7 @@ public class View implements InventoryHolder {
             if (slot != null) {
                 if (slot.preventTake || slot.preventModification) return cursorItem.getAmount();
                 if (slot.action != null) {
-                    slot.click(event);
+                    runAction(event, () -> slot.click(event));
                     if (event.isCancelled()) {
                         event.setCancelled(false);
                         return cursorItem.getAmount();
@@ -1355,7 +1558,7 @@ public class View implements InventoryHolder {
         if (event.isCancelled()) return;
 
         // isAllowed default click action
-        if (this.onClick != null) this.onClick.run(event);
+        if (this.onClick != null) runAction(event, () -> this.onClick.run(event));
         if (event.isCancelled()) return;
 
         // recreate functionality
@@ -1377,7 +1580,7 @@ public class View implements InventoryHolder {
 
             if (slot == null) return fits;
 
-            if (slot.requirement != null && !slot.requirement.isAllowed(transferStack)) return false;
+            if (!allows(slot, transferStack)) return false;
             if (slot.preventPlace || slot.preventModification) return false;
             if (slot.storage == null && slot.placeholder) return true; // same as empty slot
             return fits;
@@ -1386,13 +1589,13 @@ public class View implements InventoryHolder {
         // move items
         int remain = transferStack.getAmount();
         for (var slot : applicableSlots) {
-            if (remain <= 0) {break;}
+            if (deleting || remain <= 0) {break;}
             ItemStack curr = inventory.getItem(slot);
             var subSlot = slotMap.get(slot);
 
             // trigger action right before setting the item
             if (subSlot != null && subSlot.action != null) {
-                subSlot.click(event);
+                runAction(event, () -> subSlot.click(event));
                 if (event.isCancelled()) {
                     event.setCancelled(false);
                     continue; // don't add if action doesn't pass
@@ -1428,6 +1631,7 @@ public class View implements InventoryHolder {
     public void onDrag(InventoryDragEvent event) {
         if (event.isCancelled()) return;
         event.setCancelled(true);
+        if (deleting) return;
 
         if (pendingCursors.containsKey(event.getWhoClicked().getUniqueId())) return;
 
@@ -1436,17 +1640,18 @@ public class View implements InventoryHolder {
 
         // remove slots that can't be placed to
         for (var slot : slots) {
+            if (deleting) return;
             var slotInv = event.getView().getInventory(slot);
             if (event.getView().getTopInventory().equals(slotInv)) {
                 var subSlot = getCurrent(event.getView().convertSlot(slot));
                 if (subSlot != null) {
-                    if (subSlot.requirement != null && !subSlot.requirement.isAllowed(event.getOldCursor())) continue;
+                    if (!allows(subSlot, event.getOldCursor())) continue;
                     if (subSlot.preventPlace || subSlot.preventModification) continue;
                     // all slots after here should get added to
                     if (subSlot.action != null) {
                         @SuppressWarnings("UnstableApiUsage")
                         var e = new InventoryClickEvent(event.getView(), InventoryType.SlotType.CONTAINER, slot, ClickType.UNKNOWN, InventoryAction.PLACE_SOME);
-                        subSlot.drag(e);
+                        runAction(e, () -> subSlot.drag(e));
                         if (e.isCancelled()) {
                             continue;
                         }
@@ -1455,7 +1660,7 @@ public class View implements InventoryHolder {
             }
             actualSlots.add(slot);
         }
-        if (actualSlots.isEmpty()) return;
+        if (deleting || actualSlots.isEmpty()) return;
 
         var oldCursor = event.getOldCursor();
         int amountPerSlot = event.getType().equals(DragType.EVEN) ? oldCursor.getAmount() / actualSlots.size() : 1;
@@ -1777,6 +1982,17 @@ public class View implements InventoryHolder {
          */
         public Slot.SubSlot.Builder set(int... slots) {
             return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, slots);
+        }
+
+        /**
+         * Get data of the view. If it doesn't exist, the view won't open, or closes if it's open.
+         *
+         * @param key key of the data
+         * @return data
+         * @param <T> type of the data
+         */
+        public <T> @NotNull T data(@NotNull String key) {
+            return view.data.get(key);
         }
 
         /**
