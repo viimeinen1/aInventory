@@ -144,7 +144,7 @@ public abstract class AbstractInventory {
         }
 
         /**
-         * Add open function.
+         * Add open function. Other plugins can still cancel the open after it runs.
          * @param fn action that is executed when inventory is opened
          * @return this builder
          */

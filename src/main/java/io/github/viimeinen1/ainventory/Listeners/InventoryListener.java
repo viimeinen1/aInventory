@@ -3,6 +3,7 @@ package io.github.viimeinen1.ainventory.Listeners;
 import io.github.viimeinen1.ainventory.View.View;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -60,6 +61,17 @@ public class InventoryListener implements Listener {
         Inventory inv = event.getView().getTopInventory();
         if (!(inv.getHolder(false) instanceof View view)) {return;}
         view.onOpen(event);
+    }
+
+    /**
+     * Inventory open event after all other plugins. Event will be passed to the respective view if it wasn't canceled.
+     * @param event event
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public static void onInventoryOpened(InventoryOpenEvent event) {
+        Inventory inv = event.getView().getTopInventory();
+        if (!(inv.getHolder(false) instanceof View view)) {return;}
+        view.onOpened(event);
     }
 
     /**

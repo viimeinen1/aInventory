@@ -820,15 +820,27 @@ public class View implements InventoryHolder {
      */
     @ApiStatus.Internal
     public void onOpen(InventoryOpenEvent event) {
+        // stop if event was canceled by some other plugin
+        if (event.isCancelled()) return;
+
         if (whitelisted && !whitelist.contains(event.getPlayer().getUniqueId())) event.setCancelled(true);
         else if (!(event.getPlayer() instanceof Player pl)) event.setCancelled(true);
         else if (requirement != null && !requirement.run(pl)) event.setCancelled(true);
         else if (this.viewers.contains(event.getPlayer().getUniqueId())) event.setCancelled(true); // prevent reopening inventory if it wasn't closed
         else {
-            this.viewers.add(event.getPlayer().getUniqueId());
             if (open == null) return;
             open.run(event);
         }
+    }
+
+    /**
+     * Handling an open of this view that went through. This should never be manually run.
+     *
+     * @param event InventoryOpenEvent
+     */
+    @ApiStatus.Internal
+    public void onOpened(InventoryOpenEvent event) {
+        this.viewers.add(event.getPlayer().getUniqueId());
     }
 
     /**
