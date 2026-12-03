@@ -851,6 +851,7 @@ public class View implements InventoryHolder {
 
             var item = removeStorage(i);
             if (item == null) continue;
+            this.inventory.clear(i);
             event.getPlayer().getInventory().addItem(item)
                 .values().forEach(leftover -> event.getPlayer().dropItem(leftover));
         }
