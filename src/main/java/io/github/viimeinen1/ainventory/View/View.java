@@ -7,10 +7,8 @@ import io.github.viimeinen1.ainventory.Inventory.SharedInventory;
 import io.github.viimeinen1.ainventory.Listeners.InventoryListener;
 import io.github.viimeinen1.ainventory.Slot.Slot;
 import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.TooltipDisplay;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
@@ -403,7 +401,8 @@ public class View implements InventoryHolder {
      * @param contextValue context value
      * @return true if the slot is set
      */
-    private boolean isSet(int slot, String context, int contextValue) {
+    @ApiStatus.Internal
+    public boolean isSet(int slot, String context, int contextValue) {
         if (this.globalGroup.hasSlot(slot)) return true;
         for (var group : this.slotGroups.values()) {
             if (!group.hasSlot(slot)) continue;
@@ -419,44 +418,37 @@ public class View implements InventoryHolder {
      * @param builder SubSlot builder
      */
     @ApiStatus.Internal
-    public void applySlots(@NotNull Slot.SubSlot.Builder builder) {
-        for (int slot : builder.slots) {
-            if (slot < 0 || slot >= inventory.getSize()) continue;
-            var group = this.getGroup(builder.context);
-            if (!group.slots.containsKey(slot)) group.slots.put(slot, new Slot());
-
-            var prev = group.slots.get(slot).slotMap.get(builder.contextValue);
-            var n = new Slot.SubSlot(builder);
-            if (prev != null) n.storage = prev.storage; // pass storage to new subSlot
-            group.slots.get(slot).slotMap.put(builder.contextValue, n);
-
-            if (!group.possibleValues.contains(builder.contextValue)) group.possibleValues.add(builder.contextValue);
-        }
+    public void applySlots(@NotNull Slot.SubSlot.AbstractBuilder<?> builder) {
+        applySlots(builder, builder.context, builder.contextValue);
     }
 
     /**
-     * Apply slots from dynamic SubSlot builder to this view.<br><br>
-     * TODO: make dynamic slots display above normal slots (?) (then static slots wouldn't get deleted on clearOnWrite())
-     * @param builder dynamic builder
+     * Apply slots from SubSlot builder to a context value of this view.
+     *
+     * @param builder SubSlot builder
+     * @param context context to apply the slots to
+     * @param contextValue context value to apply the slots to
      */
     @ApiStatus.Internal
-    public void applySlots(@NotNull Slot.SubSlot.DynamicBuilder builder) {
-        for (int slot : builder.slots) {
+    public void applySlots(@NotNull Slot.SubSlot.AbstractBuilder<?> builder, @NotNull String context, int contextValue) {
+        for (int slot : builder.slots()) {
             if (slot < 0 || slot >= inventory.getSize()) continue;
-            var group = this.getGroup(builder.context);
+            var group = this.getGroup(context);
             if (!group.slots.containsKey(slot)) group.slots.put(slot, new Slot());
 
-            var prev = group.slots.get(slot).slotMap.get(builder.contextValue);
+            var prev = group.slots.get(slot).slotMap.get(contextValue);
             var n = new Slot.SubSlot(builder);
             if (prev != null) n.storage = prev.storage; // pass storage to new subSlot
-            group.slots.get(slot).slotMap.put(builder.contextValue, n);
+            group.slots.get(slot).slotMap.put(contextValue, n);
 
-            if (!group.possibleValues.contains(builder.contextValue)) group.possibleValues.add(builder.contextValue);
+            if (!group.possibleValues.contains(contextValue)) group.possibleValues.add(contextValue);
         }
     }
 
     /**
      * Apply dynamic slots to this view
+     * <br><br>
+     * TODO: make dynamic slots display above normal slots (?) (then static slots wouldn't get deleted on clearOnWrite())
      * @param builder builder
      * @param context context
      * @param contextValue value
@@ -828,7 +820,8 @@ public class View implements InventoryHolder {
             this,
             ContentBuilder.CONTEXT.DEFAULT,
             0,
-            this.player
+            this.player,
+            null
         ));
         this.slotGroups.values().removeIf(group -> group.slots.isEmpty() && group.dynamicContextMap.isEmpty());
     }
@@ -1006,6 +999,18 @@ public class View implements InventoryHolder {
         var group = this.slotGroups.get(context);
         if (group == null) return false;
         return group.possibleValues.contains(group.value - 1);
+    }
+
+    /**
+     * Get context values that have something set to them.
+     *
+     * @param context context
+     * @return values from lowest to highest, empty if the context doesn't exist
+     */
+    public @NotNull List<Integer> contextValues(String context) {
+        var group = this.slotGroups.get(context);
+        if (group == null) return List.of();
+        return group.possibleValues.stream().sorted().toList();
     }
 
     /**
@@ -1699,14 +1704,9 @@ public class View implements InventoryHolder {
     }
 
     /**
-     * Create new ContentBuilder.
-     *
-     * @param view view to place content to
-     * @param context context to place the content to
-     * @param contextValue value of the context to place the content to
-     * @param player player
+     * Content builder of a view. Slots are set to a context and value, like pages.
      */
-    public record ContentBuilder(View view, String context, int contextValue, HumanEntity player) {
+    public static class ContentBuilder {
 
         /**
          * Helper class for setting inventory context.
@@ -1753,6 +1753,66 @@ public class View implements InventoryHolder {
             }
         }
 
+        private final View view;
+        private final String context;
+        private final int contextValue;
+        private final HumanEntity player;
+        private String[] pattern;
+
+        /**
+         * Create new ContentBuilder.
+         *
+         * @param view view to place content to
+         * @param context context to place the content to
+         * @param contextValue value of the context to place the content to
+         * @param player player
+         * @param pattern pattern of the context
+         */
+        @ApiStatus.Internal
+        public ContentBuilder(View view, String context, int contextValue, @Nullable HumanEntity player, @Nullable String[] pattern) {
+            this.view = view;
+            this.context = context;
+            this.contextValue = contextValue;
+            this.player = player;
+            this.pattern = pattern;
+        }
+
+        /**
+         * Get view
+         *
+         * @return view
+         */
+        public View view() {
+            return this.view;
+        }
+
+        /**
+         * Get context
+         *
+         * @return context
+         */
+        public String context() {
+            return this.context;
+        }
+
+        /**
+         * Get context value
+         *
+         * @return context value
+         */
+        public int contextValue() {
+            return this.contextValue;
+        }
+
+        /**
+         * Get player of the view, null for shared inventories
+         *
+         * @return player
+         */
+        public @Nullable HumanEntity player() {
+            return this.player;
+        }
+
         /**
          * Create new animation.
          *
@@ -1764,215 +1824,30 @@ public class View implements InventoryHolder {
         }
 
         /**
-         * Create new list.
-         * @param items items in this list
-         * @param context context builder for this list
-         * @param pattern pattern of the slots
-         * @param <T> type of values in this list
-         */
-        public <T> void patternList(@NotNull List<T> items, @NotNull ListBuildContext<T> context, String... pattern) {
-            patternList(items, null, context, pattern);
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param comparator comparator for sorting the list
-         * @param context context builder for this list
-         * @param pattern pattern of the slots
-         * @param <T> type of values in this list
-         */
-        public <T> void patternList(@NotNull List<T> items, @Nullable Comparator<T> comparator, @NotNull ListBuildContext<T> context, String... pattern) {
-            list(items, comparator, context, getSlotsFromPattern(pattern));
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param context context builder for this list
-         * @param row of slot
-         * @param column of slot
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, int row, int column, @NotNull ListBuildContext<T> context) {
-            list(items, context, new SlotCoordinate(row, column));
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param comparator comparator for sorting the list
-         * @param context context builder for this list
-         * @param row of slot
-         * @param column of slot
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, @Nullable Comparator<T> comparator, int row, int column, @NotNull ListBuildContext<T> context) {
-            list(items, comparator, context, new SlotCoordinate(row, column));
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param context context builder for this list
-         * @param coordinate coordinate of slot
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, ListBuildContext<T> context, @NotNull SlotCoordinate coordinate) {
-            list(items, null, context, coordinate.asSlot());
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param comparator comparator for sorting the list
-         * @param context context builder for this list
-         * @param coordinate coordinate of slot
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, @Nullable Comparator<T> comparator, ListBuildContext<T> context, @NotNull SlotCoordinate coordinate) {
-            list(items, comparator, context, coordinate.asSlot());
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param context context builder for this list
-         * @param slots slots to place this list to
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, @NotNull ListBuildContext<T> context, int... slots) {
-            list(items, null, context, slots);
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param comparator comparator for sorting the list
-         * @param context context builder for this list
-         * @param slots slots to place this list to
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, @Nullable Comparator<T> comparator, @NotNull ListBuildContext<T> context, int... slots) {
-            if (slots == null || slots.length == 0) return;
-
-            // sort items
-            var sorted = comparator == null ? items : items.stream().sorted(comparator).toList();
-
-            int index = 0;
-            int slotVal = 0;
-            int contextVal = this.contextValue;
-            for (T item : sorted) {
-                if (slotVal >= slots.length) {
-                    slotVal = 0;
-                    contextVal++;
-                }
-                int slot = slots[slotVal];
-                slotVal++;
-
-                context.run(new Slot.SubSlot.ValuedBuilder<>(this.view, item, this.context, contextVal, index, slot));
-                index++;
-            }
-
-            // lock unused slots on the last page
-            for (; slotVal < slots.length; slotVal++) {
-                if (this.view.isSet(slots[slotVal], this.context, contextVal)) continue;
-                new Slot.SubSlot.Builder(this.view, this.context, contextVal, slots[slotVal]).preventModification().build();
-            }
-        }
-
-        /**
-         * create builder for slots in pattern.
+         * Set pattern of this context. Characters of the pattern can be used as slots, like <code>c.slot('#')</code>.
+         * Contexts created inside this one after this use it too.
+         * Rows have to be 9 characters long, and there can't be more rows than in the inventory.
          * <br><br>
-         * For example:<br><code>
-         * "#########"<br>
-         * "#.......#"<br>
-         * "#########"<br></code>
-         * would create a border to a 3x9 inventory
-         * <br><br>
-         * if inventory is not correct size, the items will not get applied,
-         * and an error will be displayed in console.
-         * <br><br>
-         * All other strings except for the item string will be empty slots.
+         * example pattern for 9x3 inventory:<br><code>
+         * "####h####"<br>
+         * "#ooooooo#"<br>
+         * "p###x###n"<br></code>
          *
-         * @param pattern pattern for placing items
-         * @return builder
+         * @param pattern rows of the pattern
          */
-        public Slot.SubSlot.Builder pattern(String... pattern) {
-            return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, getSlotsFromPattern(pattern));
-        }
-
-        private int[] getSlotsFromPattern(String... pattern) {
-            if (pattern.length * 9 != view.inventory.getSize()) return new int[0];
-            for (String s : pattern) {
-                if (s.length() != 9) return new int[0];
-            }
-
-            List<Integer> slotList = new ArrayList<>();
-            int row = 0;
-            for (String t : pattern) {
-                int column = 0;
-                for (String s : t.split("")) {
-                    if (s.equals("#")) slotList.add(row * 9 + column);
-                    column++;
-                }
-                row++;
-            }
-
-            int[] slots = new int[slotList.size()];
-            for (int i = 0; i < slots.length; i++) {
-                slots[i] = slotList.get(i);
-            }
-
-            return slots;
+        public void pattern(@NotNull String... pattern) {
+            Slot.checkPattern(view.inventory.getSize(), pattern);
+            this.pattern = pattern;
         }
 
         /**
-         * Slot coordinate
+         * Get pattern of this context
          *
-         * @param row row
-         * @param column column
+         * @return rows of the pattern, or null
          */
-        public record SlotCoordinate(int row, int column) {
-            /**
-             * Get this coordinate as a slot.
-             * @return slot
-             */
-            public int asSlot() {
-                return row * 9 + column;
-            }
-
-            /**
-             * Create new coordinate from row and column
-             * @param row row
-             * @param column column
-             * @return new SlotCoordinate
-             */
-            public static SlotCoordinate of(int row, int column) {
-                return new SlotCoordinate(row, column);
-            }
+        public @Nullable String[] pattern() {
+            return this.pattern;
         }
-
-        /**
-         * Create a builder for slot in coordinates
-         *
-         * @param row row
-         * @param column column
-         * @return new SubSlot builder
-         */
-        public Slot.SubSlot.Builder setCoordinate(int row, int column) {
-            return set(new SlotCoordinate(row, column));
-        }
-
-        /**
-         * Create a builder for slot in coordinates
-         *
-         * @param coordinate coordinates of a slot
-         * @return new SubSlot builder
-         */
-        public Slot.SubSlot.Builder set(@NotNull SlotCoordinate coordinate) {
-                return set(coordinate.asSlot());
-            }
 
         /**
          * Create a builder for slots.
@@ -1980,8 +1855,50 @@ public class View implements InventoryHolder {
          * @param slots slots
          * @return new SubSlot builder
          */
-        public Slot.SubSlot.Builder set(int... slots) {
-            return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, slots);
+        public Slot.SubSlot.Builder slot(int... slots) {
+            return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, this.pattern, slots);
+        }
+
+        /**
+         * Create a builder for slots of these characters in the context pattern.
+         *
+         * @param key character in the pattern
+         * @param more more characters in the pattern
+         * @return new SubSlot builder
+         */
+        public Slot.SubSlot.Builder slot(char key, char... more) {
+            return slot().slot(key, more);
+        }
+
+        /**
+         * Create a builder for slots of this character in a pattern.
+         *
+         * @param key character in the pattern
+         * @param row first row of the pattern
+         * @param rows other rows of the pattern
+         * @return new SubSlot builder
+         */
+        public Slot.SubSlot.Builder slot(char key, String row, String... rows) {
+            return slot().slot(key, row, rows);
+        }
+
+        /**
+         * Create new list. Will continue on the next context value when the slots run out.
+         * <br><br>
+         * The list should be in its own context, so changing the page doesn't change other slots:
+         * <pre>
+         *  c.context("list", 0, l -> l.list(items)
+         *      .slot('o')
+         *      .each(b -> b.setItem(b.value).preventModification().build())
+         *      .build());
+         * </pre>
+         *
+         * @param items values in the list
+         * @return new list builder
+         * @param <T> type of values in the list
+         */
+        public <T> Slot.SubSlot.ListBuilder<T> list(@NotNull Collection<T> items) {
+            return new Slot.SubSlot.ListBuilder<>(this.view, this.context, this.contextValue, this.pattern, items);
         }
 
         /**
@@ -2001,7 +1918,7 @@ public class View implements InventoryHolder {
          * @param content content
          */
         public void context(int contextValue, @NotNull InventoryContent content) {
-            content.run(new ContentBuilder(view, this.context, contextValue, this.player));
+            content.run(new ContentBuilder(view, this.context, contextValue, this.player, this.pattern));
         }
 
         /**
@@ -2011,7 +1928,7 @@ public class View implements InventoryHolder {
          * @param content content
          */
         public void context(@NotNull String context, int contextValue, @NotNull InventoryContent content) {
-            content.run(new ContentBuilder(view, context, contextValue, this.player));
+            content.run(new ContentBuilder(view, context, contextValue, this.player, this.pattern));
         }
 
         /**
@@ -2023,104 +1940,27 @@ public class View implements InventoryHolder {
             this.view.applyDynamicSlots(context, this.context, this.contextValue, slots);
         }
 
-        /*
-            Modules
-         */
-
         /**
-         * Create a border to slots.
-         * <br><br>
-         * Is shortened version of:
-         * <pre>
-         *  context.set(slots)
-         *      .material(material)
-         *      .setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().hideTooltip(true).build())
-         *      .preventModification()
-         *      .build();
-         * </pre>
+         * Create dynamic slots from these characters in the context pattern. The method here will be run on all writes.
          *
-         * @param material material of border
-         * @param slots slots to place border in
+         * @param context context
+         * @param key character in the pattern
+         * @param more more characters in the pattern
          */
-        public void border(@NotNull Material material, int... slots) {
-            set(slots)
-                .material(material)
-                .setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().hideTooltip(true).build())
-                .preventModification()
-                .build();
+        public void dynamic(DynamicBuildContext context, char key, char... more) {
+            dynamic(context, Slot.contextSlots(this.view, this.pattern, key, more));
         }
 
         /**
-         * Create a border to a pattern.
-         * <br><br>
-         * use "#" to signal item, and any other character to signal no item.
-         * <br><br>
-         * Is shortened version of:
-         * <pre>
-         *  context.pattern(pattern)
-         *      .material(material)
-         *      .setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().hideTooltip(true).build())
-         *      .preventModification()
-         *      .build();
-         * </pre>
+         * Create dynamic slots from this character in a pattern. The method here will be run on all writes.
          *
-         * @param material material of border
-         * @param pattern pattern the border is placed to
+         * @param context context
+         * @param key character in the pattern
+         * @param row first row of the pattern
+         * @param rows other rows of the pattern
          */
-        public void border(@NotNull Material material, String... pattern) {
-            border(material, getSlotsFromPattern(pattern));
-        }
-
-        /**
-         * Will display item created with nextPageContext if pageContext has items in next contextValue. If not, noNextPageContext will be displayed.
-         * <br><br>
-         * Item is set to every context value of pageContext, so it changes with the page. Should be called after the page contents are set.
-         * <br><br>
-         * Action <code>view.next(pageContext)</code> will be automatically added. If you want to create your own action, please remember to use {@link View#next(String)} again to make sure page is turned correctly.
-         *
-         * @param pageContext context to read from
-         * @param nextPageContext next page item
-         * @param noNextPageContext no next page item
-         * @param slots slot(s) to place to
-         */
-        public void nextPage(@NotNull String pageContext, @NotNull BuildContext nextPageContext, @NotNull BuildContext noNextPageContext, int... slots) {
-            var group = this.view.slotGroups.get(pageContext);
-            if (group == null || group.possibleValues.isEmpty()) {
-                noNextPageContext.run(new Slot.SubSlot.Builder(this.view, CONTEXT.DEFAULT, 0, slots));
-                return;
-            }
-
-            var values = group.possibleValues.stream().sorted().toList();
-            for (int value : values) {
-                if (!values.contains(value + 1)) noNextPageContext.run(new Slot.SubSlot.Builder(this.view, pageContext, value, slots));
-                else nextPageContext.run(new Slot.SubSlot.Builder(this.view, pageContext, value, slots).action(_ -> this.view.next(pageContext)));
-            }
-        }
-
-        /**
-         * Will display item created with prevPageContext if pageContext has items in previous contextValue. If not, noPrevPageContext will be displayed.
-         * <br><br>
-         * Item is set to every context value of pageContext, so it changes with the page. Should be called after the page contents are set.
-         * <br><br>
-         * Action <code>view.prev(pageContext)</code> will be automatically added. If you want to create your own action, please remember to use {@link View#prev(String)} again to make sure page is turned correctly.
-         *
-         * @param pageContext context to read from
-         * @param prevPageContext next page item
-         * @param noPrevPageContext no next page item
-         * @param slots slot(s) to place to
-         */
-        public void prevPage(@NotNull String pageContext, @NotNull BuildContext prevPageContext, @NotNull BuildContext noPrevPageContext, int... slots) {
-            var group = this.view.slotGroups.get(pageContext);
-            if (group == null || group.possibleValues.isEmpty()) {
-                noPrevPageContext.run(new Slot.SubSlot.Builder(this.view, CONTEXT.DEFAULT, 0, slots));
-                return;
-            }
-
-            var values = group.possibleValues.stream().sorted().toList();
-            for (int value : values) {
-                if (!values.contains(value - 1)) noPrevPageContext.run(new Slot.SubSlot.Builder(this.view, pageContext, value, slots));
-                else prevPageContext.run(new Slot.SubSlot.Builder(this.view, pageContext, value, slots).action(_ -> this.view.prev(pageContext)));
-            }
+        public void dynamic(DynamicBuildContext context, char key, String row, String... rows) {
+            dynamic(context, Slot.patternSlots(view.inventory.getSize(), key, row, rows));
         }
 
     }
