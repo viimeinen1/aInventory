@@ -1193,10 +1193,11 @@ public class View implements InventoryHolder {
             // placing to empty slot
             case PLACE_ALL, PLACE_ONE, PLACE_SOME -> onPlace(event, slot, allows(slot, event.getCursor()));
 
-            // any item in the bundle can come out
+            // the first item in the bundle comes out
             case PLACE_FROM_BUNDLE -> {
                 var contents = event.getCursor().getData(DataComponentTypes.BUNDLE_CONTENTS);
-                onPlace(event, slot, contents == null ? allows(slot, event.getCursor()) : contents.contents().stream().allMatch(item -> allows(slot, item)));
+                var item = contents == null || contents.contents().isEmpty() ? event.getCursor() : contents.contents().getFirst();
+                onPlace(event, slot, allows(slot, item));
             }
 
             // picking up
