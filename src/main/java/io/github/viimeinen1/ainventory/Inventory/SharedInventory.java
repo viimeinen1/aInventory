@@ -48,11 +48,22 @@ public class SharedInventory extends AbstractInventory {
      * <br><br>
      * Useful for updating inventory if builder functions give different results depending on a state.
      * <br><br>
+     * Context values are kept, see {@link AbstractInventory#reset()}.
+     * <br><br>
      * If nobody is viewing the inventory, the reload will happen the next time someone opens the inventory.
      */
     @Override
     public void reload() {
-        this.view.reload();
+        if (view != null) view.reload();
+    }
+
+    /**
+     * Reload this inventory, and set all context values back to <code>0</code>.
+     * Will delete all contents in the inventory that is player placed.
+     */
+    @Override
+    public void reset() {
+        if (view != null) view.reset();
     }
 
     /**
@@ -76,6 +87,7 @@ public class SharedInventory extends AbstractInventory {
                 this.inventoryBuilder.close,
                 this.inventoryBuilder.whitelisted,
                 this.inventoryBuilder.whitelist,
+                this.inventoryBuilder.data,
                 null
             );
         }
@@ -88,6 +100,6 @@ public class SharedInventory extends AbstractInventory {
      */
     @Override
     public void deleteView(@Nullable HumanEntity player) {
-        view.delete();
+        if (view != null) view.delete();
     }
 }

@@ -1,5 +1,6 @@
 package io.github.viimeinen1.ainventory.GUI;
 
+import io.github.viimeinen1.ainventory.Interfaces.DataEditor;
 import io.github.viimeinen1.ainventory.Interfaces.GuiBuilder;
 import io.github.viimeinen1.ainventory.Inventory.AbstractInventory;
 import org.bukkit.entity.HumanEntity;
@@ -35,6 +36,20 @@ public class Gui<T> {
         var inv = inventories.get(key);
         if (inv == null) return;
         inv.open(player);
+    }
+
+    /**
+     * Give data to the inventory associated with this key, and open it. Starts from the first page.
+     * If there is no such inventory, will fail silently.
+     *
+     * @param key key of the inventory
+     * @param player player to open the inventory to
+     * @param data data editor
+     */
+    public void open(T key, HumanEntity player, DataEditor data) {
+        var inv = inventories.get(key);
+        if (inv == null) return;
+        inv.open(player, data);
     }
 
     /**
