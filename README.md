@@ -48,6 +48,7 @@ dependencies (
 - patterns with rows that aren't 9 characters long throw
 - builder constructors take the context pattern, `slots` is `slots()`
 - `reload()` keeps pages, `reset()` starts from the first page
+- `c.player()` can't be used in shared inventories (the view won't open), `c.player(false)` gives null there
 
 ## Usage
 

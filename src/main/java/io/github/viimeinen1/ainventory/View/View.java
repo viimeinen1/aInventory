@@ -196,21 +196,44 @@ public class View implements InventoryHolder {
          * @param <T> type of the data
          * @throws MissingDataException if there is no data
          */
-        @SuppressWarnings("unchecked")
         public <T> @NotNull T get(@NotNull String key) {
+            T value = find(key);
+            if (value == null) throw new MissingDataException(key);
+            return value;
+        }
+
+        /**
+         * Get data.
+         *
+         * @param key key of the data
+         * @param closeIfEmpty if MissingDataException should be thrown when there's no data
+         * @return data, or null
+         * @param <T> type of the data
+         */
+        public <T> @Nullable T get(@NotNull String key, boolean closeIfEmpty) {
+            return closeIfEmpty ? get(key) : find(key);
+        }
+
+        /**
+         * Get data that was given, or create it with the creator.
+         *
+         * @param key key of the data
+         * @return data, or null
+         * @param <T> type of the data
+         */
+        @SuppressWarnings("unchecked")
+        private <T> @Nullable T find(String key) {
             var type = types.get(key);
             if (type == null) throw new IllegalArgumentException("no data with key " + key);
             if (given.containsKey(key)) return (T) given.get(key);
             var creator = type.creator();
             if (!created.containsKey(key) && creator != null) created.put(key, creator.run(player));
-            var value = created.get(key);
-            if (value == null) throw new MissingDataException(key);
-            return (T) value;
+            return (T) created.get(key);
         }
     }
 
     /**
-     * Thrown when data is read, but it wasn't given or created
+     * Thrown when data or the player is read, but there is none
      */
     public static class MissingDataException extends RuntimeException {
         private MissingDataException(String key) {
@@ -640,7 +663,7 @@ public class View implements InventoryHolder {
      * Open this view for player.
      * Will also trigger {@link View#write()}.
      * <br><br>
-     * If the content reads data that doesn't exist, the view will not open and will get deleted.
+     * If the content reads data that doesn't exist, or the player of a shared inventory, the view will not open and will get deleted.
      *
      * @param player player
      */
@@ -1806,12 +1829,23 @@ public class View implements InventoryHolder {
         }
 
         /**
-         * Get player of the view, null for shared inventories
+         * Get player of the view. Shared inventories have no player, so their view won't open, or closes if it's open.
          *
          * @return player
          */
-        public @Nullable HumanEntity player() {
+        public @NotNull HumanEntity player() {
+            if (this.player == null) throw new MissingDataException("player");
             return this.player;
+        }
+
+        /**
+         * Get player of the view.
+         *
+         * @param closeIfEmpty if the view should close when there's no player
+         * @return player, or null
+         */
+        public @Nullable HumanEntity player(boolean closeIfEmpty) {
+            return closeIfEmpty ? player() : this.player;
         }
 
         /**
@@ -1911,6 +1945,18 @@ public class View implements InventoryHolder {
          */
         public <T> @NotNull T data(@NotNull String key) {
             return view.data.get(key);
+        }
+
+        /**
+         * Get data of the view.
+         *
+         * @param key key of the data
+         * @param closeIfEmpty if the view should close when there's no data
+         * @return data, or null
+         * @param <T> type of the data
+         */
+        public <T> @Nullable T data(@NotNull String key, boolean closeIfEmpty) {
+            return view.data.get(key, closeIfEmpty);
         }
 
         /**
