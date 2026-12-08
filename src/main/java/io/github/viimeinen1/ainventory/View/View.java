@@ -259,6 +259,7 @@ public class View implements InventoryHolder {
     private final ItemClick onClick;
     private final InventoryRequirement requirement;
     private final InventoryOpen open;
+    private final InventoryOpen opened;
     private final InventoryClose close;
     private final boolean whitelisted;
     private final Set<UUID> whitelist;
@@ -288,6 +289,7 @@ public class View implements InventoryHolder {
      * @param title title of the inventory that is opened
      * @param requirement requirement for opening this view
      * @param open open action
+     * @param opened action after the open went through
      * @param close close action
      * @param whitelisted if this view is whitelisted
      * @param whitelist whitelisted players
@@ -302,6 +304,7 @@ public class View implements InventoryHolder {
         @NotNull Component title,
         @Nullable InventoryRequirement requirement,
         @Nullable InventoryOpen open,
+        @Nullable InventoryOpen opened,
         @Nullable InventoryClose close,
         boolean whitelisted,
         Set<UUID> whitelist,
@@ -313,6 +316,7 @@ public class View implements InventoryHolder {
         this.onClick = onClick;
         this.requirement = requirement;
         this.open = open;
+        this.opened = opened;
         this.close = close;
         this.whitelisted = whitelisted;
         this.whitelist = whitelist;
@@ -1128,6 +1132,11 @@ public class View implements InventoryHolder {
     @ApiStatus.Internal
     public void onOpened(InventoryOpenEvent event) {
         this.viewers.add(event.getPlayer().getUniqueId());
+
+        if (this.opened == null) return;
+        runAction(null, () -> this.opened.run(event));
+        // too late to cancel
+        event.setCancelled(false);
     }
 
     /**

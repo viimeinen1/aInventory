@@ -36,6 +36,9 @@ public class README_examples {
         // create custom functionality on open
         .open(event -> event.getPlayer().sendMessage("You opened inventory!"))
 
+        // create custom functionality when the open goes through (nothing canceled it)
+        .opened(event -> event.getPlayer().sendMessage("Inventory is open!"))
+
         // create custom functionality on close
         .close(event -> event.getPlayer().sendMessage("You closed inventory!"))
 

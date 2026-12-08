@@ -146,6 +146,8 @@ public abstract class AbstractInventory {
         protected InventoryRequirement requirement;
         /** open action */
         protected InventoryOpen open;
+        /** action after the open went through */
+        protected InventoryOpen opened;
         /** close action */
         protected InventoryClose close;
         /** if only whitelisted players can access inventory */
@@ -180,6 +182,16 @@ public abstract class AbstractInventory {
          */
         public Builder open(@Nullable InventoryOpen fn) {
             this.open = fn;
+            return this;
+        }
+
+        /**
+         * Add opened function. It only runs if nothing canceled the open, and it can't cancel the open.
+         * @param fn action that is executed when the open goes through
+         * @return this builder
+         */
+        public Builder opened(@Nullable InventoryOpen fn) {
+            this.opened = fn;
             return this;
         }
 
