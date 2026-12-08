@@ -775,7 +775,7 @@ public class Slot {
             }
 
             /**
-             * Not supported, slots of dynamic slots are set with {@link View.ContentBuilder#dynamic(DynamicBuildContext, int...)}
+             * Not supported, slots of dynamic slots are set with {@link View.ContentBuilder#dynamic()}
              *
              * @param slots slots
              * @return never returns

@@ -2054,37 +2054,6 @@ public class View implements InventoryHolder {
             return new Slot.SubSlot.ConditionalBuilder(this.view, this.context, this.contextValue);
         }
 
-        /**
-         * Create dynamic slot(s). The method here will be run on all writes.
-         * @param context context
-         * @param slots slots
-         */
-        public void dynamic(DynamicBuildContext context, int... slots) {
-            this.view.applyDynamicSlots(context, this.context, this.contextValue, slots);
-        }
-
-        /**
-         * Create dynamic slots from these characters in the context pattern. The method here will be run on all writes.
-         *
-         * @param context context
-         * @param key character in the pattern
-         * @param more more characters in the pattern
-         */
-        public void dynamic(DynamicBuildContext context, char key, char... more) {
-            dynamic(context, slot().slot(key, more).slots());
-        }
-
-        /**
-         * Create dynamic slots from <code>#</code> in a pattern. The method here will be run on all writes.
-         *
-         * @param context context
-         * @param row first row of the pattern
-         * @param rows other rows of the pattern
-         */
-        public void dynamic(DynamicBuildContext context, String row, String... rows) {
-            dynamic(context, slot().slot(row, rows).slots());
-        }
-
     }
 
 }

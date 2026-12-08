@@ -51,6 +51,7 @@ dependencies (
 - `reload()` and `reset()` give items in returnOnClose slots back to their viewers, the view's `deleteStored(uuid)` deletes placed items without giving them back
 - `inventory.open(player)` returns a builder and opens nothing by itself, the view opens with `.run()`: `inventory.open(player).run()`
 - a view isn't opened again if the player has it open, `inventory.open(player).reload().run()` reloads it first
+- `c.dynamic(b -> ..., slots)` is `c.dynamic().slot(slots).otherwise(b -> ...).build()`, conditions are added with `.when(() -> condition, b -> ...)`
 - dynamic slots are empty and can't be modified when nothing is built to them on a write, unless they have a placed item in them or were built with `clearOnWrite(false)`
 - `c.player()` can't be used in shared inventories (the view won't open), `c.player(false)` gives null there
 
