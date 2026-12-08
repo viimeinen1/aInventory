@@ -49,6 +49,7 @@ dependencies (
 - `reload()` keeps pages, `reset()` starts from the first page
 - `reload()` and `reset()` give items in returnOnClose slots back to their viewers, the view's `deleteStored(uuid)` deletes placed items without giving them back
 - `open(player)` doesn't open a view again if the player has it open, `open(player, true)` reloads it first
+- dynamic slots are empty and can't be modified when nothing is built to them on a write, unless they have a placed item in them or were built with `clearOnWrite(false)`
 - `c.player()` can't be used in shared inventories (the view won't open), `c.player(false)` gives null there
 
 ## Usage

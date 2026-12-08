@@ -653,12 +653,29 @@ public class View implements InventoryHolder {
         var valueMap = group.dynamicContextMap.get(slot);
         if (valueMap == null) return;
         if (!valueMap.containsKey(group.value)) return;
+        clearDynamicSlot(group, slot);
         runAction(null, () -> valueMap.get(group.value).run(new Slot.SubSlot.DynamicBuilder(
             this,
             group.context,
             group.value,
             slot
         )));
+    }
+
+    /**
+     * Empty the slot a dynamic builder made on the last write. It can't be modified until it's built again.
+     * Slot will not get emptied if there is storage in it, or it was built with <code>clearOnWrite(false)</code>.
+     *
+     * @param group context
+     * @param slot slot
+     */
+    private void clearDynamicSlot(SlotGroup group, int slot) {
+        var subSlot = group.getCurrent(slot);
+        if (subSlot != null) {
+            if (!subSlot.clearOnWrite) return;
+            if (subSlot.storage != null) return;
+        }
+        new Slot.SubSlot.DynamicBuilder(this, group.context, group.value, slot).preventModification().build();
     }
 
     /**
