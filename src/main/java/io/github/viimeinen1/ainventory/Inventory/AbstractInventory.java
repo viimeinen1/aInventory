@@ -102,6 +102,16 @@ public abstract class AbstractInventory {
     }
 
     /**
+     * Open a view to this inventory for player.
+     *
+     * @param player player
+     * @param reload if the view should be reloaded first
+     */
+    public void open(@NotNull HumanEntity player, boolean reload) {
+        getView(player).open(player, reload);
+    }
+
+    /**
      * Give data to the view of player, and open it. Starts from the first page like {@link AbstractInventory#reset()}.
      *
      * @param player player

@@ -63,10 +63,7 @@ public class DefaultSlots {
             .name("Back")
             .preventModification()
             .filter(ClickGroup.CLICK)
-            .action(event -> View.runOnNextTick(() -> {
-                inventory.getView(event.getWhoClicked()).reload();
-                inventory.open(event.getWhoClicked());
-            }));
+            .action(event -> View.runOnNextTick(() -> inventory.open(event.getWhoClicked(), true)));
     }
 
     /**

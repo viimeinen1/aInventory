@@ -666,6 +666,8 @@ public class View implements InventoryHolder {
      * Open this view for player.
      * Will also trigger {@link View#write()}.
      * <br><br>
+     * If player has this view open already, it will not be opened again.
+     * <br><br>
      * If the content reads data that doesn't exist, or the player of a shared inventory, the view will not open and will get deleted.
      *
      * @param player player
@@ -679,14 +681,27 @@ public class View implements InventoryHolder {
             return;
         }
         if (deleting) return;
+        // already open
+        if (this.inventory.getViewers().contains(player)) return;
         player.openInventory(this.inventory);
+    }
+
+    /**
+     * Open this view for player.
+     *
+     * @param player player
+     * @param reload if the view should be reloaded first, like {@link View#reload()}
+     */
+    public void open(@NotNull HumanEntity player, boolean reload) {
+        if (reload) this.reloadOnNextOpen = true;
+        open(player);
     }
 
     /**
      * Give data to this view and open it for player. Resets the view like {@link View#reset()}.
      * <br><br>
      * If the view is open, items in returnOnClose slots are given back to their viewers first.
-     * On shared inventories the view is rebuilt for every viewer. If player has it open already, it's rebuilt without opening it again.
+     * The view is rebuilt once, so on shared inventories all viewers will see the new data.
      * Nothing will happen if player can't open this view.
      *
      * @param player player
@@ -697,9 +712,7 @@ public class View implements InventoryHolder {
         data.run(this.data);
         this.inventory.getViewers().forEach(this::returnItems);
         resetContextValues();
-        this.reloadOnNextOpen = true;
-        if (this.inventory.getViewers().contains(player)) reload();
-        else open(player);
+        open(player, true);
     }
 
     /**
