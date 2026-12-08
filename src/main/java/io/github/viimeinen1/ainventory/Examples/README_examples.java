@@ -74,19 +74,19 @@ public class README_examples {
         .content(c -> {
 
             // add new item to slot 10
-            c.slot(10)
+            c.slot().slot(10)
                 .material(Material.WOODEN_PICKAXE)
                 .action(event -> event.getWhoClicked().sendMessage("You clicked wooden pickaxe!"))
                 .build();
 
-            DefaultSlots.border(c).slot('#',
+            DefaultSlots.border(c).slot(
                 "#########",
                 "#.......#",
                 "#########"
             ).build();
 
             // create border
-            c.slot('#',
+            c.slot().slot(
                 "#########",
                 "#.......#",
                 "#########"
@@ -95,10 +95,10 @@ public class README_examples {
                 .build();
 
             // only run the action on left clicks
-            c.slot(12)
+            c.slot().slot(12)
                 .material(Material.COMPASS)
                 .preventModification()
-                .clicks(ClickGroup.LEFT)
+                .filter(ClickGroup.LEFT)
                 .action(event -> event.getWhoClicked().sendMessage("You clicked compass!"))
                 .build();
 
@@ -124,7 +124,7 @@ public class README_examples {
                 .callback(() -> c.player().sendPlainMessage("Hello, World!"))
                 .build();
 
-            c.slot(11)
+            c.slot().slot(11)
                 .returnOnClose()
                 .build();
 
@@ -150,12 +150,12 @@ public class README_examples {
             DefaultSlots.border(c).slot('#').build();
             DefaultSlots.close(c).slot('x').build();
 
-            // list in its own context
-            c.context("list", 0, l -> l.list(List.of(Material.DIAMOND, Material.EMERALD, Material.GOLD_INGOT))
+            // list gets its own context
+            c.list("list", List.of(Material.DIAMOND, Material.EMERALD, Material.GOLD_INGOT))
                 .slot('o')
                 .empty(b -> b.slot(22).material(Material.BARRIER).name("Nothing here").build())
                 .each(b -> b.material(b.value).preventModification().build())
-                .build());
+                .build();
 
             // page buttons go after the list
             DefaultSlots.prevPage(c, "list").slot('<').build();
@@ -178,7 +178,7 @@ public class README_examples {
         .content(c -> {
             String target = c.data("target");
             String name = c.data("name");
-            c.slot(4).material(Material.NAME_TAG).name(name).lore(target).preventModification().build();
+            c.slot().slot(4).material(Material.NAME_TAG).name(name).lore(target).preventModification().build();
             DefaultSlots.border(c).slot(0, 1, 2, 3, 5, 6, 7, 8).build();
         }).build();
 

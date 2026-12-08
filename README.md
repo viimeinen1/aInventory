@@ -38,14 +38,16 @@ dependencies (
 
 ## Updating from 3.4
 
-- `c.set(...)` is `c.slot(...)`
-- `c.pattern(rows)` sets the pattern of the context, then `c.slot('#')` gives the slots of `#`
+- `c.set(...)` is `c.slot().slot(...)`, slots are added to the builder
+- `c.pattern(rows)` sets the pattern of the context, then `.slot('#')` gives the slots of `#`
+- the old `c.pattern(rows)` builder is `c.slot().slot(rows)`, it gives the slots of `#` in the rows
 - `c.border`, `c.nextPage` and `c.prevPage` are in `DefaultSlots`, the item for no page is set with `.disabled(...)`
-- `c.list` and `c.patternList` are replaced by `c.list(items)...build()`
+- `c.list` and `c.patternList` are replaced by `c.list(context, items)...build()`, the list is placed to that context
 - `SlotCoordinate` and `c.setCoordinate` are removed, use slots or patterns
 - patterns with rows that aren't 9 characters long throw
-- builder constructors take the context pattern, `slots` is `slots()`
+- `slots` of a builder is `slots()`
 - `reload()` keeps pages, `reset()` starts from the first page
+- `open(player)` doesn't open a view again if the player has it open, `open(player, true)` reloads it first
 - `c.player()` can't be used in shared inventories (the view won't open), `c.player(false)` gives null there
 
 ## Usage
@@ -113,24 +115,24 @@ Inventory inventory = Inventory.builder()
         .content(c -> {
 
             // add new item to slot 10
-            c.slot(10)
+            c.slot().slot(10)
                 .material(Material.WOODEN_PICKAXE)
                 .preventModification()
                 .action(event -> event.getWhoClicked().sendMessage("You clicked wooden pickaxe!"))
                 .build();
 
             // create border
-            DefaultSlots.border(c).slot('#',
+            DefaultSlots.border(c).slot(
                 "#########",
                 "#.......#",
                 "#########"
             ).build();
 
             // only run the action on left clicks
-            c.slot(12)
+            c.slot().slot(12)
                 .material(Material.COMPASS)
                 .preventModification()
-                .clicks(ClickGroup.LEFT)
+                .filter(ClickGroup.LEFT)
                 .action(event -> event.getWhoClicked().sendMessage("You clicked compass!"))
                 .build();
 
@@ -161,12 +163,12 @@ Inventory inventory = Inventory.builder()
             DefaultSlots.border(c).slot('#').build();
             DefaultSlots.close(c).slot('x').build();
 
-            // list in its own context
-            c.context("list", 0, l -> l.list(List.of(Material.DIAMOND, Material.EMERALD, Material.GOLD_INGOT))
+            // list gets its own context
+            c.list("list", List.of(Material.DIAMOND, Material.EMERALD, Material.GOLD_INGOT))
                 .slot('o')
                 .empty(b -> b.slot(22).material(Material.BARRIER).name("Nothing here").build())
                 .each(b -> b.material(b.value).preventModification().build())
-                .build());
+                .build();
 
             // page buttons go after the list
             DefaultSlots.prevPage(c, "list").slot('<').build();
@@ -194,7 +196,7 @@ Inventory inventory = Inventory.builder()
         .content(c -> {
             String target = c.data("target");
             String name = c.data("name");
-            c.slot(4).material(Material.NAME_TAG).name(name).lore(target).preventModification().build();
+            c.slot().slot(4).material(Material.NAME_TAG).name(name).lore(target).preventModification().build();
             DefaultSlots.border(c).slot(0, 1, 2, 3, 5, 6, 7, 8).build();
         })
         .build();
