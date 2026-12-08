@@ -1133,10 +1133,11 @@ public class View implements InventoryHolder {
 
     /**
      * Give back items in slots with returnOnClose that player has placed.
+     * The slots are written over right away, so placeholders are shown again.
      *
      * @param player player
      */
-    private void returnItems(HumanEntity player) {
+    public void returnItems(@NotNull HumanEntity player) {
         for (int i = 0; i < this.inventory.getSize(); i++) {
             var slot = getCurrent(i);
             if (slot == null) continue;
@@ -1145,7 +1146,7 @@ public class View implements InventoryHolder {
 
             var item = removeStorage(i);
             if (item == null) continue;
-            this.inventory.clear(i);
+            slot.write(this.inventory, i);
             player.getInventory().addItem(item)
                 .values().forEach(leftover -> player.dropItem(leftover));
         }
