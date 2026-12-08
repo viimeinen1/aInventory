@@ -38,7 +38,7 @@ public class Inventory extends AbstractInventory {
 
     /**
      * Reload this inventory.
-     * Will delete all contents in the inventory that is player placed,
+     * Will give items in returnOnClose slots back to their viewers, delete all other contents in the inventory that is player placed,
      * and re-run all builder functions.
      * <br><br>
      * Useful for updating inventory if builder functions give different results depending on a state.
@@ -56,7 +56,7 @@ public class Inventory extends AbstractInventory {
 
     /**
      * Reload this inventory, and set all context values back to <code>0</code>.
-     * Will delete all contents in the inventory that is player placed.
+     * Will give items in returnOnClose slots back to their viewers, and delete all other contents in the inventory that is player placed.
      * <br><br>
      * To reset only single player's view, use {@link Inventory#getView(HumanEntity)} and reset the view itself.
      */

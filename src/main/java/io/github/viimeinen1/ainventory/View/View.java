@@ -692,7 +692,7 @@ public class View implements InventoryHolder {
      */
     public void open(@NotNull HumanEntity player) {
         try {
-            if (reloadOnNextOpen) applyReload();
+            if (reloadOnNextOpen) applyReload(false);
             else write();
         } catch (MissingDataException e) {
             deleteOnNextTick();
@@ -728,9 +728,8 @@ public class View implements InventoryHolder {
     public void open(@NotNull HumanEntity player, @NotNull DataEditor data) {
         if (!mayOpen(player)) return;
         data.run(this.data);
-        this.inventory.getViewers().forEach(this::returnItems);
-        resetContextValues();
-        open(player, true);
+        reset();
+        open(player);
     }
 
     /**
@@ -752,8 +751,9 @@ public class View implements InventoryHolder {
 
     /**
      * Reload inventory completely.
-     * Will delete all contents in the inventory that is player placed,
+     * Will give items in returnOnClose slots back to their viewers, delete all other contents in the inventory that is player placed,
      * and re-run all builder functions.
+     * To delete the items in returnOnClose slots as well, use {@link View#deleteStored(UUID)} first.
      * <br><br>
      * Useful for updating inventory if builder functions give different results depending on a state.
      * <br><br>
@@ -762,12 +762,22 @@ public class View implements InventoryHolder {
      * If nobody is viewing the inventory, the reload will happen the next time someone opens the inventory.
      */
     public void reload() {
+        reload(false);
+    }
+
+    /**
+     * Reload now, or on the next open if nobody is viewing the inventory.
+     *
+     * @param reset if all context values are set back to 0
+     */
+    private void reload(boolean reset) {
         if (this.inventory.getViewers().isEmpty()) {
+            if (reset) resetContextValues();
             this.reloadOnNextOpen = true;
             return;
         }
         try {
-            applyReload();
+            applyReload(reset);
         } catch (MissingDataException e) {
             deleteOnNextTick();
         }
@@ -800,11 +810,10 @@ public class View implements InventoryHolder {
 
     /**
      * Reload inventory completely, and set all context values back to <code>0</code>.
-     * Will delete all contents in the inventory that is player placed.
+     * Will give items in returnOnClose slots back to their viewers, and delete all other contents in the inventory that is player placed.
      */
     public void reset() {
-        resetContextValues();
-        reload();
+        reload(true);
     }
 
     /**
@@ -816,8 +825,14 @@ public class View implements InventoryHolder {
 
     /**
      * Reload functionality
+     *
+     * @param reset if all context values are set back to 0
      */
-    private void applyReload() {
+    private void applyReload(boolean reset) {
+        this.inventory.getViewers().forEach(this::returnItems);
+        // after the items are back
+        if (reset) resetContextValues();
+
         // current pages
         var values = new HashMap<String, Integer>();
         var hadContent = new HashSet<String>();
@@ -831,8 +846,10 @@ public class View implements InventoryHolder {
         // old page is gone, use the closest lower one
         boolean moved = false;
         for (var entry : values.entrySet()) {
+            if (!hadContent.contains(entry.getKey())) continue;
             var group = this.slotGroups.get(entry.getKey());
-            if (!hadContent.contains(entry.getKey()) || group == null || group.possibleValues.contains(entry.getValue())) continue;
+            if (group == null) continue;
+            if (group.possibleValues.contains(entry.getValue())) continue;
             int value = entry.getValue();
             entry.setValue(group.possibleValues.stream().filter(v -> v <= value).max(Integer::compare).orElse(0));
             moved = true;
@@ -1149,6 +1166,23 @@ public class View implements InventoryHolder {
             slot.write(this.inventory, i);
             player.getInventory().addItem(item)
                 .values().forEach(leftover -> player.dropItem(leftover));
+        }
+    }
+
+    /**
+     * Delete items that players have placed, without giving them back.
+     * The slots are written over right away, so placeholders are shown again.
+     *
+     * @param uuid uuid of the player whose items are deleted, null to delete everyone's
+     */
+    public void deleteStored(@Nullable UUID uuid) {
+        for (int i = 0; i < this.inventory.getSize(); i++) {
+            var slot = getCurrent(i);
+            if (slot == null || slot.storage == null) continue;
+            if (uuid != null && !uuid.equals(slot.storage)) continue;
+
+            removeStorage(i);
+            slot.write(this.inventory, i);
         }
     }
 

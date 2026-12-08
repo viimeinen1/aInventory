@@ -47,6 +47,7 @@ dependencies (
 - patterns with rows that aren't 9 characters long throw
 - `slots` of a builder is `slots()`
 - `reload()` keeps pages, `reset()` starts from the first page
+- `reload()` and `reset()` give items in returnOnClose slots back to their viewers, the view's `deleteStored(uuid)` deletes placed items without giving them back
 - `open(player)` doesn't open a view again if the player has it open, `open(player, true)` reloads it first
 - `c.player()` can't be used in shared inventories (the view won't open), `c.player(false)` gives null there
 
