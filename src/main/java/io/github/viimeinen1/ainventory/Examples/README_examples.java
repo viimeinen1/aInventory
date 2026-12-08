@@ -63,9 +63,12 @@ public class README_examples {
         // build inventory
         .build();
 
-    // then we can open inventories with just calling Inventory#open(HumanEntity)
+    // then we can open inventories with the builder of Inventory#open(HumanEntity)
     public void openForPlayer(Player player) {
-        basicInventory.open(player);
+        basicInventory.open(player).run();
+
+        // reload the view before opening it
+        basicInventory.open(player).reload().run();
     }
 
 
@@ -213,7 +216,7 @@ public class README_examples {
         }).build();
 
     public void openWithData(Player player) {
-        dataExample.open(player, data -> data.put("target", "Steve"));
+        dataExample.open(player).data("target", "Steve").run();
     }
 
     Gui<String> gui = Gui.from(builder -> {

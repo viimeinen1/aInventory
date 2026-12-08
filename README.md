@@ -49,7 +49,8 @@ dependencies (
 - `slots` of a builder is `slots()`
 - `reload()` keeps pages, `reset()` starts from the first page
 - `reload()` and `reset()` give items in returnOnClose slots back to their viewers, the view's `deleteStored(uuid)` deletes placed items without giving them back
-- `open(player)` doesn't open a view again if the player has it open, `open(player, true)` reloads it first
+- `inventory.open(player)` returns a builder and opens nothing by itself, the view opens with `.run()`: `inventory.open(player).run()`
+- a view isn't opened again if the player has it open, `inventory.open(player).reload().run()` reloads it first
 - dynamic slots are empty and can't be modified when nothing is built to them on a write, unless they have a placed item in them or were built with `clearOnWrite(false)`
 - `c.player()` can't be used in shared inventories (the view won't open), `c.player(false)` gives null there
 
@@ -108,6 +109,12 @@ Inventory inventory = Inventory.builder()
     All options are optional, instead defaults are used. Even this is a valid inventory (though with no content)
  */
 Inventory emptyInventory = Inventory.builder().build();
+
+// then we can open inventories with the builder of Inventory#open(HumanEntity)
+inventory.open(player).run();
+
+// reload the view before opening it
+inventory.open(player).reload().run();
 ```
 
 </details>
@@ -239,7 +246,7 @@ Inventory inventory = Inventory.builder()
         })
         .build();
 
-inventory.open(player, data -> data.put("target", "Steve"));
+inventory.open(player).data("target", "Steve").run();
 ```
 
 </details>

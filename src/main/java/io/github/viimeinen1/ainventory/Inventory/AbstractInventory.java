@@ -93,32 +93,18 @@ public abstract class AbstractInventory {
     public abstract void reset();
 
     /**
-     * Open a view to this inventory for player.
+     * Create a builder for opening a view to this inventory for player. The view opens with {@link View.OpenBuilder#run()}.
+     * <pre>
+     *  inventory.open(player).run();
+     *  inventory.open(player).reload().run();
+     *  inventory.open(player).data("target", uuid).run();
+     * </pre>
      *
      * @param player player
+     * @return new open builder
      */
-    public void open(@NotNull HumanEntity player) {
-        getView(player).open(player);
-    }
-
-    /**
-     * Open a view to this inventory for player.
-     *
-     * @param player player
-     * @param reload if the view should be reloaded first
-     */
-    public void open(@NotNull HumanEntity player, boolean reload) {
-        getView(player).open(player, reload);
-    }
-
-    /**
-     * Give data to the view of player, and open it. Starts from the first page like {@link AbstractInventory#reset()}.
-     *
-     * @param player player
-     * @param data data editor
-     */
-    public void open(@NotNull HumanEntity player, @NotNull DataEditor data) {
-        getView(player).open(player, data);
+    public View.OpenBuilder open(@NotNull HumanEntity player) {
+        return new View.OpenBuilder(this, player);
     }
 
     /**
@@ -261,7 +247,7 @@ public abstract class AbstractInventory {
         }
 
         /**
-         * Add data that has to be given when opening with {@link AbstractInventory#open(HumanEntity, DataEditor)}.
+         * Add data that has to be given when opening with {@link View.OpenBuilder#data(String, Object)}.
          * <br><br>
          * If the content reads it before it's given, the inventory won't open.
          *

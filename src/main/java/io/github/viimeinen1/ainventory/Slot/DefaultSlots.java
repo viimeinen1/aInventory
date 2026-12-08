@@ -125,7 +125,7 @@ public class DefaultSlots {
         return button(builder)
             .material(Material.IRON_DOOR)
             .name("Back")
-            .action(event -> View.runOnNextTick(() -> inventory.open(event.getWhoClicked(), true)));
+            .action(event -> View.runOnNextTick(() -> inventory.open(event.getWhoClicked()).reload().run()));
     }
 
     /**

@@ -241,6 +241,81 @@ public class View implements InventoryHolder {
     }
 
     /**
+     * Builder for opening a view of an inventory, created with {@link AbstractInventory#open(HumanEntity)}
+     */
+    public static class OpenBuilder {
+
+        private final AbstractInventory inventory;
+        private final HumanEntity player;
+        private final List<DataEditor> editors = new ArrayList<>();
+        private boolean reload = false;
+
+        /**
+         * New open builder
+         *
+         * @param inventory inventory to open a view of
+         * @param player player to open the view for
+         */
+        @ApiStatus.Internal
+        public OpenBuilder(@NotNull AbstractInventory inventory, @NotNull HumanEntity player) {
+            this.inventory = inventory;
+            this.player = player;
+        }
+
+        /**
+         * Reload the view before opening it, like {@link View#reload()}
+         *
+         * @return this builder
+         */
+        public OpenBuilder reload() {
+            this.reload = true;
+            return this;
+        }
+
+        /**
+         * Give data to the view. Giving null removes it.
+         * The view is reset before opening it, like {@link View#reset()}.
+         *
+         * @param key key of the data
+         * @param value data, or null
+         * @return this builder
+         */
+        public OpenBuilder data(@NotNull String key, @Nullable Object value) {
+            return data(data -> data.put(key, value));
+        }
+
+        /**
+         * Edit data of the view.
+         * The view is reset before opening it, like {@link View#reset()}.
+         *
+         * @param data data editor
+         * @return this builder
+         */
+        public OpenBuilder data(@NotNull DataEditor data) {
+            this.editors.add(data);
+            return this;
+        }
+
+        /**
+         * Open the view for the player.
+         * <br><br>
+         * If data is given and the view is open, items in returnOnClose slots are given back to their viewers first.
+         * The view is rebuilt once, so on shared inventories all viewers will see the new data.
+         * Data will not be given if the player doesn't pass the whitelist or the requirement of the inventory.
+         */
+        public void run() {
+            var view = inventory.getView(player);
+            if (!editors.isEmpty()) {
+                if (!view.mayOpen(player)) return;
+                editors.forEach(editor -> editor.run(view.data));
+                view.reset();
+            }
+            else if (reload) view.reloadOnNextOpen = true;
+            view.open(player);
+        }
+    }
+
+    /**
      * Thrown when data or the player is read, but there is none
      */
     public static class MissingDataException extends RuntimeException {
@@ -724,34 +799,6 @@ public class View implements InventoryHolder {
         // already open
         if (this.inventory.getViewers().contains(player)) return;
         player.openInventory(this.inventory);
-    }
-
-    /**
-     * Open this view for player.
-     *
-     * @param player player
-     * @param reload if the view should be reloaded first, like {@link View#reload()}
-     */
-    public void open(@NotNull HumanEntity player, boolean reload) {
-        if (reload) this.reloadOnNextOpen = true;
-        open(player);
-    }
-
-    /**
-     * Give data to this view and open it for player. Resets the view like {@link View#reset()}.
-     * <br><br>
-     * If the view is open, items in returnOnClose slots are given back to their viewers first.
-     * The view is rebuilt once, so on shared inventories all viewers will see the new data.
-     * Nothing will happen if player can't open this view.
-     *
-     * @param player player
-     * @param data data editor
-     */
-    public void open(@NotNull HumanEntity player, @NotNull DataEditor data) {
-        if (!mayOpen(player)) return;
-        data.run(this.data);
-        reset();
-        open(player);
     }
 
     /**

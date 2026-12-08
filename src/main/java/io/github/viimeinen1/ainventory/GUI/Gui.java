@@ -35,7 +35,7 @@ public class Gui<T> {
     public void open(T key, HumanEntity player) {
         var inv = inventories.get(key);
         if (inv == null) return;
-        inv.open(player);
+        inv.open(player).run();
     }
 
     /**
@@ -49,7 +49,7 @@ public class Gui<T> {
     public void open(T key, HumanEntity player, DataEditor data) {
         var inv = inventories.get(key);
         if (inv == null) return;
-        inv.open(player, data);
+        inv.open(player).data(data).run();
     }
 
     /**
