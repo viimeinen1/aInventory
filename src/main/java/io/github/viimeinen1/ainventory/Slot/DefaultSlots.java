@@ -36,17 +36,27 @@ public class DefaultSlots {
     }
 
     /**
+     * Button without an item or action. Runs on {@link ClickGroup#CLICK}.
+     *
+     * @param contentBuilder content builder
+     * @return new slot builder
+     */
+    public static Slot.SubSlot.Builder button(@NotNull View.ContentBuilder contentBuilder) {
+        return contentBuilder.slot()
+            .preventModification()
+            .filter(ClickGroup.CLICK);
+    }
+
+    /**
      * Close button. Runs on {@link ClickGroup#CLICK}.
      *
      * @param contentBuilder content builder
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder close(@NotNull View.ContentBuilder contentBuilder) {
-        return contentBuilder.slot()
+        return button(contentBuilder)
             .material(Material.BARRIER)
             .name("Close")
-            .preventModification()
-            .filter(ClickGroup.CLICK)
             .action(event -> View.close(event.getWhoClicked()));
     }
 
@@ -59,11 +69,9 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder back(@NotNull View.ContentBuilder contentBuilder, @NotNull AbstractInventory inventory) {
-        return contentBuilder.slot()
+        return button(contentBuilder)
             .material(Material.IRON_DOOR)
             .name("Back")
-            .preventModification()
-            .filter(ClickGroup.CLICK)
             .action(event -> View.runOnNextTick(() -> inventory.open(event.getWhoClicked(), true)));
     }
 

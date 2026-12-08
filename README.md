@@ -16,7 +16,7 @@ Library does not currently support animations (easily), or other inventory sizes
 - GUIs with custom keys for better multi-view GUI support
 - Click filters for slot actions
 - Data given to views on open
-- Default slots (border, page buttons, close, back, head)
+- Default slots (border, button, page buttons, close, back, head)
 - Pages kept on reload, `reset()` to go back to the first page
 
 ## TODO
