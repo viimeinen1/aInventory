@@ -12,6 +12,7 @@ Library does not currently support animations (easily), or other inventory sizes
 - custom drag, double click and shift click recreation for better content managing.
 - Context system that allows creating multiple pages per inventory
 - Lists that wrap to next page 
+- Dynamic slots that are built again on every write, with conditions
 - Patterns
 - GUIs with custom keys for better multi-view GUI support
 - Click filters for slot actions
@@ -178,6 +179,38 @@ Inventory inventory = Inventory.builder()
             // page buttons go after the list
             DefaultSlots.prevPage(c, "list").slot('<').build();
             DefaultSlots.nextPage(c, "list").slot('>').build();
+
+        })
+        .build();
+```
+
+</details>
+
+<details>
+<summary>Dynamic slots</summary>
+
+```java
+boolean enabled = false;
+
+Inventory inventory = Inventory.builder()
+        .size(AbstractInventory.SIZE.CHEST_9x1)
+        .content(c -> {
+
+            // conditions are checked on every write, from top to bottom
+            c.dynamic()
+                .slot(4)
+                .when(() -> enabled, b -> b.material(Material.LIME_DYE).name("Enabled").preventModification().build())
+                .otherwise(b -> b.material(Material.GRAY_DYE).name("Disabled").preventModification().build())
+                .build();
+
+            // change the state and write the slot again
+            DefaultSlots.button(c).slot(8)
+                .material(Material.LEVER)
+                .action(event -> {
+                    enabled = !enabled;
+                    c.view().write(4);
+                })
+                .build();
 
         })
         .build();

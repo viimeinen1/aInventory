@@ -2,6 +2,7 @@ package io.github.viimeinen1.ainventory.Slot;
 
 import io.github.viimeinen1.ainventory.Interfaces.BuildContext;
 import io.github.viimeinen1.ainventory.Interfaces.DynamicBuildContext;
+import io.github.viimeinen1.ainventory.Interfaces.DynamicCondition;
 import io.github.viimeinen1.ainventory.Interfaces.ItemClick;
 import io.github.viimeinen1.ainventory.Interfaces.ItemRequirement;
 import io.github.viimeinen1.ainventory.Interfaces.ListBuildContext;
@@ -811,6 +812,82 @@ public class Slot {
                 this.view.applySlots(this);
             }
 
+        }
+
+        /**
+         * Builder for dynamic slots. Conditions are checked on all writes, from top to bottom.
+         */
+        public static class ConditionalBuilder extends BuilderSlots<ConditionalBuilder> {
+
+            private record Entry(DynamicCondition condition, DynamicBuildContext builder) {}
+
+            private final int contextValue;
+            private final List<Entry> entries = new ArrayList<>();
+            private DynamicBuildContext otherwise = null;
+
+            @Override
+            protected ConditionalBuilder self() {
+                return this;
+            }
+
+            /**
+             * New builder for dynamic slots
+             *
+             * @param view view to apply the slots to
+             * @param context context to apply the slots to
+             * @param contextValue context value to apply the slots to
+             */
+            public ConditionalBuilder(View view, String context, int contextValue) {
+                super(view, context);
+                this.contextValue = contextValue;
+            }
+
+            /**
+             * Slot builder that is run if the condition is true, and none of the conditions before it were.
+             *
+             * @param condition condition
+             * @param builder slot builder
+             * @return this builder
+             */
+            public ConditionalBuilder when(@NotNull DynamicCondition condition, @NotNull DynamicBuildContext builder) {
+                this.entries.add(new Entry(condition, builder));
+                return this;
+            }
+
+            /**
+             * Slot builder that is run if none of the conditions were true.
+             * Without conditions it is run on all writes.
+             *
+             * @param builder slot builder
+             * @return this builder
+             */
+            public ConditionalBuilder otherwise(@Nullable DynamicBuildContext builder) {
+                this.otherwise = builder;
+                return this;
+            }
+
+            /**
+             * Apply the dynamic slots to the view.
+             * <br><br>
+             * If nothing is built on a write, the slots are empty and can't be modified.
+             */
+            public void build() {
+                this.view.applyDynamicSlots(this::run, this.context, this.contextValue, slots());
+            }
+
+            /**
+             * Run the slot builder of the first condition that is true
+             *
+             * @param builder dynamic slot builder
+             */
+            private void run(DynamicBuilder builder) {
+                for (var entry : entries) {
+                    if (!entry.condition.run()) continue;
+                    entry.builder.run(builder);
+                    return;
+                }
+                if (otherwise != null) otherwise.run(builder);
+            }
         }
 
         /**

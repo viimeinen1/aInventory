@@ -502,7 +502,8 @@ public class View implements InventoryHolder {
      * @param contextValue value
      * @param slots slots
      */
-    private void applyDynamicSlots(@NotNull DynamicBuildContext builder, String context, int contextValue, int... slots) {
+    @ApiStatus.Internal
+    public void applyDynamicSlots(@NotNull DynamicBuildContext builder, String context, int contextValue, int... slots) {
         for (int slot : slots) {
             if (slot < 0 || slot >= inventory.getSize()) continue;
             var group = this.getGroup(context);
@@ -1988,6 +1989,22 @@ public class View implements InventoryHolder {
         private void inherit(String context) {
             var group = view.getGroup(context);
             if (group.pattern == null) group.pattern = view.pattern(this.context);
+        }
+
+        /**
+         * Create a builder for dynamic slots. Its conditions and slot builders will be run on all writes.
+         * <pre>
+         *  c.dynamic()
+         *      .slot(4)
+         *      .when(() -> enabled, b -> b.material(Material.LIME_DYE).preventModification().build())
+         *      .otherwise(b -> b.material(Material.GRAY_DYE).preventModification().build())
+         *      .build();
+         * </pre>
+         *
+         * @return new builder for dynamic slots
+         */
+        public Slot.SubSlot.ConditionalBuilder dynamic() {
+            return new Slot.SubSlot.ConditionalBuilder(this.view, this.context, this.contextValue);
         }
 
         /**

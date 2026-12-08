@@ -55,9 +55,9 @@ public class README_examples {
 
         // creating inventory content
         .content(c -> {
-            c.dynamic(b -> {
-                b.buildIfOrElse(true, b1 -> b1.hideTooltip().preventModification().build());
-            }, 0);
+
+            // set inventory content here
+
         })
 
         // build inventory
@@ -163,6 +163,33 @@ public class README_examples {
             // page buttons go after the list
             DefaultSlots.prevPage(c, "list").slot('<').build();
             DefaultSlots.nextPage(c, "list").slot('>').build();
+
+        }).build();
+
+    /*
+        Dynamic slots
+     */
+    boolean enabled = false;
+
+    Inventory dynamicExample = Inventory.builder()
+        .size(AbstractInventory.SIZE.CHEST_9x1)
+        .content(c -> {
+
+            // conditions are checked on every write, from top to bottom
+            c.dynamic()
+                .slot(4)
+                .when(() -> enabled, b -> b.material(Material.LIME_DYE).name("Enabled").preventModification().build())
+                .otherwise(b -> b.material(Material.GRAY_DYE).name("Disabled").preventModification().build())
+                .build();
+
+            // change the state and write the slot again
+            DefaultSlots.button(c).slot(8)
+                .material(Material.LEVER)
+                .action(event -> {
+                    enabled = !enabled;
+                    c.view().write(4);
+                })
+                .build();
 
         }).build();
 
