@@ -5,7 +5,7 @@ import org.bukkit.event.inventory.ClickType;
 import java.util.List;
 
 /**
- * Groups of clicks for {@link Slot.SubSlot.AbstractBuilder#clicks(ClickGroup...)}
+ * Groups of clicks for {@link Slot.SubSlot.AbstractBuilder#filter(Object...)}
  */
 public enum ClickGroup {
     /** Left or right click, with or without shift */

@@ -46,7 +46,7 @@ public class DefaultSlots {
             .material(Material.BARRIER)
             .name("Close")
             .preventModification()
-            .clicks(ClickGroup.CLICK)
+            .filter(ClickGroup.CLICK)
             .action(event -> View.close(event.getWhoClicked()));
     }
 
@@ -62,7 +62,7 @@ public class DefaultSlots {
             .material(Material.IRON_DOOR)
             .name("Back")
             .preventModification()
-            .clicks(ClickGroup.CLICK)
+            .filter(ClickGroup.CLICK)
             .action(event -> View.runOnNextTick(() -> {
                 inventory.getView(event.getWhoClicked()).reload();
                 inventory.open(event.getWhoClicked());
@@ -98,7 +98,7 @@ public class DefaultSlots {
             .material(Material.ARROW)
             .name("Next page")
             .preventModification()
-            .clicks(ClickGroup.CLICK)
+            .filter(ClickGroup.CLICK)
             .action(_ -> contentBuilder.view().next(pageContext));
     }
 
@@ -117,7 +117,7 @@ public class DefaultSlots {
             .material(Material.ARROW)
             .name("Previous page")
             .preventModification()
-            .clicks(ClickGroup.CLICK)
+            .filter(ClickGroup.CLICK)
             .action(_ -> contentBuilder.view().prev(pageContext));
     }
 

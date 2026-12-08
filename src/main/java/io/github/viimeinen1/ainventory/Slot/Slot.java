@@ -193,19 +193,9 @@ public class Slot {
         public final boolean clearOnWrite;
 
         /**
-         * Clicks the action runs on, all if empty and runOnDrag is false
+         * Click types, click groups and inventory actions the action runs on, all if empty
          */
-        public final Set<ClickType> clicks;
-
-        /**
-         * If the action runs on drags
-         */
-        public final boolean runOnDrag;
-
-        /**
-         * Inventory actions the action runs on, all if empty
-         */
-        public final Set<InventoryAction> actions;
+        public final Set<Object> filter;
 
         /**
          * Create a new SubSlot
@@ -222,9 +212,7 @@ public class Slot {
             this.preventTake = builder.preventTake;
             this.placeholder = builder.placeholder;
             this.clearOnWrite = builder instanceof DynamicBuilder dynamicBuilder && dynamicBuilder.clearOnWrite;
-            this.clicks = Set.copyOf(builder.clicks);
-            this.runOnDrag = builder.runOnDrag;
-            this.actions = Set.copyOf(builder.actions);
+            this.filter = Set.copyOf(builder.filter);
         }
 
         /**
@@ -257,9 +245,7 @@ public class Slot {
          */
         @ApiStatus.Internal
         public void click(InventoryClickEvent event) {
-            boolean filtered = !clicks.isEmpty() || runOnDrag;
-            if (filtered && !clicks.contains(event.getClick())) return;
-            run(event);
+            if (filter.isEmpty() || filter.contains(event.getClick()) || filter.contains(event.getAction())) action.run(event);
         }
 
         /**
@@ -269,13 +255,7 @@ public class Slot {
          */
         @ApiStatus.Internal
         public void drag(InventoryClickEvent event) {
-            if (!clicks.isEmpty() && !runOnDrag) return;
-            run(event);
-        }
-
-        private void run(InventoryClickEvent event) {
-            if (!actions.isEmpty() && !actions.contains(event.getAction())) return;
-            action.run(event);
+            if (filter.isEmpty() || filter.contains(ClickGroup.DRAG)) action.run(event);
         }
 
         /**
@@ -311,12 +291,8 @@ public class Slot {
             protected ItemStack item = ItemStack.empty();
             /** Click action */
             protected ItemClick action = null;
-            /** clicks the action is run on */
-            protected final Set<ClickType> clicks = EnumSet.noneOf(ClickType.class);
-            /** if the action is run when items are dragged over the slot */
-            protected boolean runOnDrag = false;
-            /** inventory actions the action is run on */
-            protected final Set<InventoryAction> actions = EnumSet.noneOf(InventoryAction.class);
+            /** click types, click groups and inventory actions the action is run on */
+            protected final Set<Object> filter = new HashSet<>();
             /** requirement */
             protected ItemRequirement requirement = null;
             /** should the modification of this slot be prevented */
@@ -568,48 +544,24 @@ public class Slot {
 
             /**
              * Only run the click action on these clicks. Default is all clicks.<br>
-             * Calling this again replaces the clicks.
+             * Accepts {@link ClickType}, {@link ClickGroup} and {@link InventoryAction}.
+             * The action is run if any of them matches the click.<br>
+             * Calling this again replaces the filter.
+             * <br><br>
+             * {@link ClickGroup#DRAG} runs the action for every slot items are dragged into.
              * <br><br>
              * Filtered clicks don't run the action, so it can't cancel them.
              * Use {@link AbstractBuilder#require(ItemRequirement)} or the prevents to keep items out of the slot.
              *
-             * @param clicks click types
+             * @param filter click types, click groups and inventory actions
              * @return this builder
              */
-            public T clicks(@NotNull ClickType... clicks) {
-                this.clicks.clear();
-                this.clicks.addAll(Arrays.asList(clicks));
-                this.runOnDrag = false;
-                return self();
-            }
-
-            /**
-             * Only run the click action on these click groups. Works like {@link AbstractBuilder#clicks(ClickType...)}.<br>
-             * {@link ClickGroup#DRAG} runs it for every slot items are dragged into.
-             *
-             * @param groups click groups
-             * @return this builder
-             */
-            public T clicks(@NotNull ClickGroup... groups) {
-                this.clicks.clear();
-                this.runOnDrag = false;
-                for (var group : groups) {
-                    this.clicks.addAll(group.clicks());
-                    if (group == ClickGroup.DRAG) this.runOnDrag = true;
+            public T filter(@NotNull Object... filter) {
+                this.filter.clear();
+                for (var entry : filter) {
+                    this.filter.add(entry);
+                    if (entry instanceof ClickGroup group) this.filter.addAll(group.clicks());
                 }
-                return self();
-            }
-
-            /**
-             * Only run the click action on these inventory actions. Calling this again replaces the actions.<br>
-             * If clicks are set too, both have to match.
-             *
-             * @param actions inventory actions
-             * @return this builder
-             */
-            public T actions(@NotNull InventoryAction... actions) {
-                this.actions.clear();
-                this.actions.addAll(Arrays.asList(actions));
                 return self();
             }
 
