@@ -16,7 +16,7 @@ import java.util.UUID;
  * <pre>
  *  DefaultSlots.border(c).slot('#').material(Material.BLACK_STAINED_GLASS_PANE).build();
  * </pre>
- * None of them can be modified by players, and buttons run on {@link ClickGroup#CLICK}.
+ * None of them can be modified by players.
  */
 public class DefaultSlots {
 
@@ -36,7 +36,7 @@ public class DefaultSlots {
     }
 
     /**
-     * Close button
+     * Close button. Runs on {@link ClickGroup#CLICK}.
      *
      * @param contentBuilder content builder
      * @return new slot builder
@@ -51,7 +51,8 @@ public class DefaultSlots {
     }
 
     /**
-     * Back button, reloads the clicking player's view of the inventory and opens it
+     * Back button, reloads the clicking player's view of the inventory and opens it.
+     * Runs on {@link ClickGroup#CLICK}.
      *
      * @param contentBuilder content builder
      * @param inventory inventory to open
@@ -81,7 +82,7 @@ public class DefaultSlots {
     }
 
     /**
-     * Next page button. Disabled on the last page.
+     * Next page button. Disabled on the last page. Runs on {@link ClickGroup#CLICK}.
      * <br><br>
      * Item is set to every page of pageContext, so build it after the page contents.
      * A custom action has to call {@link View#next(String)}.
@@ -100,7 +101,7 @@ public class DefaultSlots {
     }
 
     /**
-     * Previous page button. Disabled on the first page.
+     * Previous page button. Disabled on the first page. Runs on {@link ClickGroup#CLICK}.
      * <br><br>
      * Item is set to every page of pageContext, so build it after the page contents.
      * A custom action has to call {@link View#prev(String)}.

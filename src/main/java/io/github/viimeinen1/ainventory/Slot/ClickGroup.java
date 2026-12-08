@@ -8,17 +8,17 @@ import java.util.List;
  * Groups of clicks for {@link Slot.SubSlot.AbstractBuilder#filter(Object...)}
  */
 public enum ClickGroup {
-    /** Left or right click, with or without shift */
+    /** Left click, right click, shift left click or shift right click */
     CLICK(ClickType.LEFT, ClickType.RIGHT, ClickType.SHIFT_LEFT, ClickType.SHIFT_RIGHT),
-    /** Left click, with or without shift */
+    /** Left click or shift left click */
     LEFT(ClickType.LEFT, ClickType.SHIFT_LEFT),
-    /** Right click, with or without shift */
+    /** Right click or shift right click */
     RIGHT(ClickType.RIGHT, ClickType.SHIFT_RIGHT),
-    /** Shift left or shift right click */
+    /** Shift left click or shift right click */
     SHIFT(ClickType.SHIFT_LEFT, ClickType.SHIFT_RIGHT),
-    /** Drop key, with or without control */
+    /** Drop key or control and drop key */
     DROP(ClickType.DROP, ClickType.CONTROL_DROP),
-    /** Number keys and offhand key */
+    /** Number keys or offhand key */
     SWAP(ClickType.NUMBER_KEY, ClickType.SWAP_OFFHAND),
     /** Dragging items into the slot. Dragging over a single slot is a normal click. */
     DRAG;

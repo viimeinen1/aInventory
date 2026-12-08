@@ -734,7 +734,7 @@ public class View implements InventoryHolder {
     }
 
     /**
-     * Get data of this view
+     * Get data of this view. Changes made to the data will affect this view.
      *
      * @return data
      */
@@ -1800,8 +1800,10 @@ public class View implements InventoryHolder {
         }
 
         /**
-         * Get player of the view. Shared inventories have no player, so their view won't open, or closes if it's open.
-         *
+         * Get current player.<br>
+         * <br>
+         * If accessed from Shared inventory – which does not have a player – view will not open (or closes if currently open).
+         * Use {@link ContentBuilder#player(boolean)} for nullable value.
          * @return player
          */
         public @NotNull HumanEntity player() {

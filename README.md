@@ -21,9 +21,7 @@ Library does not currently support animations (easily), or other inventory sizes
 
 ## TODO
 - Bundle compatibility
-- dynamic slots
 - complete placeholder implementation
-- single slot `write`
 
 ## Add as dependency
 
