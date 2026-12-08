@@ -16,6 +16,10 @@ import java.util.UUID;
  * <pre>
  *  DefaultSlots.border(c).slot('#').material(Material.BLACK_STAINED_GLASS_PANE).build();
  * </pre>
+ * They can also be given a builder, like the builder of a dynamic slot:
+ * <pre>
+ *  c.dynamic().slot(4).otherwise(b -> DefaultSlots.border(b).build()).build();
+ * </pre>
  * None of them can be modified by players.
  */
 public class DefaultSlots {
@@ -32,7 +36,21 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder border(@NotNull View.ContentBuilder contentBuilder) {
-        return borderLook(contentBuilder.slot());
+        return border(contentBuilder.slot());
+    }
+
+    /**
+     * Border slot. No tooltip and can't be modified.
+     *
+     * @param builder slot builder
+     * @return the slot builder
+     * @param <T> type of the slot builder
+     */
+    public static <T extends Slot.SubSlot.AbstractBuilder<T>> T border(@NotNull T builder) {
+        return builder
+            .material(Material.GRAY_STAINED_GLASS_PANE)
+            .hideTooltip()
+            .preventModification();
     }
 
     /**
@@ -42,7 +60,18 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder button(@NotNull View.ContentBuilder contentBuilder) {
-        return contentBuilder.slot()
+        return button(contentBuilder.slot());
+    }
+
+    /**
+     * Button without an item or action. Runs on {@link ClickGroup#CLICK}.
+     *
+     * @param builder slot builder
+     * @return the slot builder
+     * @param <T> type of the slot builder
+     */
+    public static <T extends Slot.SubSlot.AbstractBuilder<T>> T button(@NotNull T builder) {
+        return builder
             .preventModification()
             .filter(ClickGroup.CLICK);
     }
@@ -54,7 +83,18 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder close(@NotNull View.ContentBuilder contentBuilder) {
-        return button(contentBuilder)
+        return close(contentBuilder.slot());
+    }
+
+    /**
+     * Close button. Runs on {@link ClickGroup#CLICK}.
+     *
+     * @param builder slot builder
+     * @return the slot builder
+     * @param <T> type of the slot builder
+     */
+    public static <T extends Slot.SubSlot.AbstractBuilder<T>> T close(@NotNull T builder) {
+        return button(builder)
             .material(Material.BARRIER)
             .name("Close")
             .action(event -> View.close(event.getWhoClicked()));
@@ -69,7 +109,20 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder back(@NotNull View.ContentBuilder contentBuilder, @NotNull AbstractInventory inventory) {
-        return button(contentBuilder)
+        return back(contentBuilder.slot(), inventory);
+    }
+
+    /**
+     * Back button, reloads the clicking player's view of the inventory and opens it.
+     * Runs on {@link ClickGroup#CLICK}.
+     *
+     * @param builder slot builder
+     * @param inventory inventory to open
+     * @return the slot builder
+     * @param <T> type of the slot builder
+     */
+    public static <T extends Slot.SubSlot.AbstractBuilder<T>> T back(@NotNull T builder, @NotNull AbstractInventory inventory) {
+        return button(builder)
             .material(Material.IRON_DOOR)
             .name("Back")
             .action(event -> View.runOnNextTick(() -> inventory.open(event.getWhoClicked(), true)));
@@ -83,7 +136,19 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder head(@NotNull View.ContentBuilder contentBuilder, @NotNull UUID uuid) {
-        return contentBuilder.slot()
+        return head(contentBuilder.slot(), uuid);
+    }
+
+    /**
+     * Head of a player
+     *
+     * @param builder slot builder
+     * @param uuid uuid of the player
+     * @return the slot builder
+     * @param <T> type of the slot builder
+     */
+    public static <T extends Slot.SubSlot.AbstractBuilder<T>> T head(@NotNull T builder, @NotNull UUID uuid) {
+        return builder
             .material(Material.PLAYER_HEAD)
             .setData(DataComponentTypes.PROFILE, ResolvableProfile.resolvableProfile().uuid(uuid).build())
             .preventModification();
@@ -127,13 +192,6 @@ public class DefaultSlots {
             .action(_ -> contentBuilder.view().prev(pageContext));
     }
 
-    private static Slot.SubSlot.Builder borderLook(Slot.SubSlot.Builder builder) {
-        return builder
-            .material(Material.GRAY_STAINED_GLASS_PANE)
-            .hideTooltip()
-            .preventModification();
-    }
-
     /**
      * Builder for page buttons
      */
@@ -141,7 +199,7 @@ public class DefaultSlots {
 
         private final String pageContext;
         private final boolean next;
-        private BuildContext disabled = builder -> borderLook(builder).build();
+        private BuildContext disabled = builder -> border(builder).build();
 
         @Override
         protected PageButtonBuilder self() {
