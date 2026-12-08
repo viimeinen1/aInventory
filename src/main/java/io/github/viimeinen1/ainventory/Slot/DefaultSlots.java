@@ -147,7 +147,7 @@ public class DefaultSlots {
          * @param next next page if true, else previous
          */
         public PageButtonBuilder(@NotNull View.ContentBuilder contentBuilder, @NotNull String pageContext, boolean next) {
-            super(contentBuilder.view(), contentBuilder.context(), contentBuilder.contextValue(), contentBuilder.pattern());
+            super(contentBuilder.view(), contentBuilder.context(), contentBuilder.contextValue());
             this.pageContext = pageContext;
             this.next = next;
         }
@@ -171,13 +171,13 @@ public class DefaultSlots {
             var pages = this.view.contextValues(this.pageContext);
             var buttonSlots = slots();
             if (pages.isEmpty()) {
-                disabled.run(new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, this.pattern, buttonSlots).preventModification());
+                disabled.run(new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, buttonSlots).preventModification());
                 return;
             }
 
             for (int page : pages) {
                 if (pages.contains(next ? page + 1 : page - 1)) this.view.applySlots(this, this.pageContext, page);
-                else disabled.run(new Slot.SubSlot.Builder(this.view, this.pageContext, page, this.pattern, buttonSlots).preventModification());
+                else disabled.run(new Slot.SubSlot.Builder(this.view, this.pageContext, page, buttonSlots).preventModification());
             }
         }
     }

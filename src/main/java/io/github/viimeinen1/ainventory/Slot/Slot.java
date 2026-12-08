@@ -72,47 +72,10 @@ public class Slot {
      *
      * @param size size of the inventory
      * @param key character of the slots
-     * @param row first row of the pattern
-     * @param rows other rows of the pattern
-     * @return slots, row by row
-     */
-    public static int[] patternSlots(int size, char key, String row, String... rows) {
-        var pattern = new String[rows.length + 1];
-        pattern[0] = row;
-        System.arraycopy(rows, 0, pattern, 1, rows.length);
-        return findSlots(size, key, pattern);
-    }
-
-    /**
-     * Get slots of characters in the pattern of a context.
-     *
-     * @param view view of the context
-     * @param pattern pattern of the context
-     * @param key character of the slots
-     * @param more more characters
-     * @return slots of each character, row by row
-     */
-    @ApiStatus.Internal
-    public static int[] contextSlots(@NotNull View view, @Nullable String[] pattern, char key, char... more) {
-        if (pattern == null) throw new IllegalStateException("no pattern set for '" + key + "'");
-        int size = view.getInventory().getSize();
-        var slots = new ArrayList<Integer>();
-        for (int slot : findSlots(size, key, pattern)) slots.add(slot);
-        for (char next : more) {
-            for (int slot : findSlots(size, next, pattern)) slots.add(slot);
-        }
-        return slots.stream().mapToInt(i -> i).toArray();
-    }
-
-    /**
-     * Get slots of a character in a pattern that fits the inventory.
-     *
-     * @param size size of the inventory
-     * @param key character of the slots
      * @param pattern rows of the pattern
      * @return slots, row by row
      */
-    private static int[] findSlots(int size, char key, String[] pattern) {
+    public static int[] patternSlots(int size, char key, String... pattern) {
         checkPattern(size, pattern);
         return IntStream.range(0, pattern.length * 9).filter(slot -> pattern[slot / 9].charAt(slot % 9) == key).toArray();
     }
@@ -259,10 +222,10 @@ public class Slot {
         }
 
         /**
-         * Abstract SlotBuilder
+         * Slots of a builder
          * @param <T> extending builder
          */
-        public static abstract class AbstractBuilder <T extends AbstractBuilder<T>> {
+        public static abstract class BuilderSlots <T extends BuilderSlots<T>> {
             /**
              * View this slot will get added to
              */
@@ -274,19 +237,96 @@ public class Slot {
             public final String context;
 
             /**
+             * Slots this builder will be applied to.
+             */
+            protected final Set<Integer> slots = new LinkedHashSet<>();
+
+            /**
+             * This builder
+             * @return this
+             */
+            protected abstract T self();
+
+            /**
+             * New slots of a builder
+             *
+             * @param view view to apply the builder to
+             * @param context context to apply the builder to
+             * @param slots slots to apply the builder to
+             */
+            public BuilderSlots(View view, String context, int... slots) {
+                this.view = view;
+                this.context = context;
+                for (int slot : slots) {
+                    this.slots.add(slot);
+                }
+            }
+
+            /**
+             * Get slots of this builder
+             *
+             * @return slots
+             */
+            public int[] slots() {
+                return this.slots.stream().mapToInt(i -> i).toArray();
+            }
+
+            /**
+             * Add slots to this builder
+             *
+             * @param slots slots
+             * @return this builder
+             */
+            public T slot(int... slots) {
+                for (int slot : slots) {
+                    this.slots.add(slot);
+                }
+                return self();
+            }
+
+            /**
+             * Add slots of these characters in the context pattern, set with {@link View.ContentBuilder#pattern(String...)}
+             *
+             * @param key character in the pattern
+             * @param more more characters in the pattern
+             * @return this builder
+             */
+            public T slot(char key, char... more) {
+                var pattern = this.view.pattern(this.context);
+                if (pattern == null) throw new IllegalStateException("no pattern set for '" + key + "'");
+                int size = this.view.getInventory().getSize();
+                slot(Slot.patternSlots(size, key, pattern));
+                for (char next : more) {
+                    slot(Slot.patternSlots(size, next, pattern));
+                }
+                return self();
+            }
+
+            /**
+             * Add slots of <code>#</code> in a pattern
+             *
+             * @param row first row of the pattern
+             * @param rows other rows of the pattern
+             * @return this builder
+             */
+            public T slot(String row, String... rows) {
+                var pattern = new String[rows.length + 1];
+                pattern[0] = row;
+                System.arraycopy(rows, 0, pattern, 1, rows.length);
+                return slot(Slot.patternSlots(this.view.getInventory().getSize(), '#', pattern));
+            }
+        }
+
+        /**
+         * Abstract SlotBuilder
+         * @param <T> extending builder
+         */
+        public static abstract class AbstractBuilder <T extends AbstractBuilder<T>> extends BuilderSlots<T> {
+            /**
              * Context value this builder will be applied to.
              */
             public final int contextValue;
 
-            /**
-             * Pattern of the context this builder was created in.
-             */
-            protected final String[] pattern;
-
-            /**
-             * Slots this builder will be applied to.
-             */
-            protected final Set<Integer> slots = new LinkedHashSet<>();
             /** Item that will be added to the inventory */
             protected ItemStack item = ItemStack.empty();
             /** Click action */
@@ -307,69 +347,16 @@ public class Slot {
             protected boolean placeholder = false;
 
             /**
-             * This builder
-             * @return this
-             */
-            protected abstract T self();
-
-            /**
              * New SubSlot builder
              *
              * @param view view to apply this builder to
              * @param context context to apply this builder to
              * @param contextValue context value to apply this builder to
-             * @param pattern pattern of the context
              * @param slots slots to apply this builder to
              */
-            public AbstractBuilder(View view, String context, int contextValue, @Nullable String[] pattern, int... slots) {
-                this.view = view;
-                this.context = context;
+            public AbstractBuilder(View view, String context, int contextValue, int... slots) {
+                super(view, context, slots);
                 this.contextValue = contextValue;
-                this.pattern = pattern;
-                for (int slot : slots) this.slots.add(slot);
-            }
-
-            /**
-             * Get slots of this builder
-             *
-             * @return slots
-             */
-            public int[] slots() {
-                return this.slots.stream().mapToInt(i -> i).toArray();
-            }
-
-            /**
-             * Add slots to this builder
-             *
-             * @param slots slots
-             * @return this builder
-             */
-            public T slot(int... slots) {
-                for (int slot : slots) this.slots.add(slot);
-                return self();
-            }
-
-            /**
-             * Add slots of these characters in the context pattern, set with {@link View.ContentBuilder#pattern(String...)}
-             *
-             * @param key character in the pattern
-             * @param more more characters in the pattern
-             * @return this builder
-             */
-            public T slot(char key, char... more) {
-                return slot(Slot.contextSlots(this.view, this.pattern, key, more));
-            }
-
-            /**
-             * Add slots of this character in a pattern
-             *
-             * @param key character in the pattern
-             * @param row first row of the pattern
-             * @param rows other rows of the pattern
-             * @return this builder
-             */
-            public T slot(char key, String row, String... rows) {
-                return slot(Slot.patternSlots(this.view.getInventory().getSize(), key, row, rows));
             }
 
             /**
@@ -716,11 +703,10 @@ public class Slot {
              * @param view         view to apply this builder to
              * @param context      context to apply this builder to
              * @param contextValue context value to apply this builder to
-             * @param pattern      pattern of the context
              * @param slots        slots to apply this builder to
              */
-            public Builder(View view, String context, int contextValue, @Nullable String[] pattern, int... slots) {
-                super(view, context, contextValue, pattern, slots);
+            public Builder(View view, String context, int contextValue, int... slots) {
+                super(view, context, contextValue, slots);
             }
 
             /**
@@ -754,11 +740,10 @@ public class Slot {
              * @param context context this builder will be applied to
              * @param contextValue context value this builder will be applied to
              * @param index index of the value this builder is associated with
-             * @param pattern pattern of the context
              * @param slots slots this builder will be applied to
              */
-            public ValuedBuilder(View view, T value, String context, int contextValue, int index, @Nullable String[] pattern, int... slots) {
-                super(view, context, contextValue, pattern, slots);
+            public ValuedBuilder(View view, T value, String context, int contextValue, int index, int... slots) {
+                super(view, context, contextValue, slots);
                 this.value = value;
                 this.index = index;
             }
@@ -785,7 +770,7 @@ public class Slot {
              * @param slots        slots to apply this builder to
              */
             public DynamicBuilder(View view, String context, int contextValue, int... slots) {
-                super(view, context, contextValue, null, slots);
+                super(view, context, contextValue, slots);
             }
 
             /**
@@ -829,71 +814,32 @@ public class Slot {
         }
 
         /**
-         * List builder. Will continue on the next context value when the slots run out.
+         * List builder. Starts from context value 0 and continues on the next one when the slots run out.
          *
          * @param <T> type of values in the list
          */
-        public static class ListBuilder<T> {
+        public static class ListBuilder<T> extends BuilderSlots<ListBuilder<T>> {
 
-            private final View view;
-            private final String context;
-            private final int contextValue;
-            private final String[] pattern;
             private final Collection<T> items;
-            private final Set<Integer> slots = new LinkedHashSet<>();
             private Comparator<T> comparator = null;
             private ListBuildContext<T> each = null;
             private BuildContext empty = null;
 
-            /**
-             * Create new list builder
-             *
-             * @param view view to apply this list to
-             * @param context context to apply this list to
-             * @param contextValue context value of the first page
-             * @param pattern pattern of the context
-             * @param items values in this list
-             */
-            public ListBuilder(View view, String context, int contextValue, @Nullable String[] pattern, @NotNull Collection<T> items) {
-                this.view = view;
-                this.context = context;
-                this.contextValue = contextValue;
-                this.pattern = pattern;
-                this.items = items;
-            }
-
-            /**
-             * Add slots to this list. They will be filled in the order they are added.
-             *
-             * @param slots slots
-             * @return this builder
-             */
-            public ListBuilder<T> slot(int... slots) {
-                for (int slot : slots) this.slots.add(slot);
+            @Override
+            protected ListBuilder<T> self() {
                 return this;
             }
 
             /**
-             * Add slots of these characters in the context pattern
+             * Create new list builder. Slots will be filled in the order they are added.
              *
-             * @param key character in the pattern
-             * @param more more characters in the pattern
-             * @return this builder
+             * @param view view to apply this list to
+             * @param context context of this list
+             * @param items values in this list
              */
-            public ListBuilder<T> slot(char key, char... more) {
-                return slot(Slot.contextSlots(this.view, this.pattern, key, more));
-            }
-
-            /**
-             * Add slots of this character in a pattern
-             *
-             * @param key character in the pattern
-             * @param row first row of the pattern
-             * @param rows other rows of the pattern
-             * @return this builder
-             */
-            public ListBuilder<T> slot(char key, String row, String... rows) {
-                return slot(Slot.patternSlots(this.view.getInventory().getSize(), key, row, rows));
+            public ListBuilder(View view, String context, @NotNull Collection<T> items) {
+                super(view, context);
+                this.items = items;
             }
 
             /**
@@ -938,16 +884,16 @@ public class Slot {
              */
             public void build() {
                 if (slots.isEmpty() || each == null) return;
-                var listSlots = slots.stream().mapToInt(i -> i).toArray();
+                var listSlots = slots();
 
                 // sort items
                 var sorted = comparator == null ? items : items.stream().sorted(comparator).toList();
 
-                if (sorted.isEmpty() && empty != null) empty.run(new Builder(this.view, this.context, this.contextValue, this.pattern).preventModification());
+                if (sorted.isEmpty() && empty != null) empty.run(new Builder(this.view, this.context, 0).preventModification());
 
                 int index = 0;
                 int slotVal = 0;
-                int contextVal = this.contextValue;
+                int contextVal = 0;
                 for (T item : sorted) {
                     if (slotVal >= listSlots.length) {
                         slotVal = 0;
@@ -956,14 +902,14 @@ public class Slot {
                     int slot = listSlots[slotVal];
                     slotVal++;
 
-                    each.run(new ValuedBuilder<>(this.view, item, this.context, contextVal, index, this.pattern, slot));
+                    each.run(new ValuedBuilder<>(this.view, item, this.context, contextVal, index, slot));
                     index++;
                 }
 
                 // lock unused slots on the last page
                 for (; slotVal < listSlots.length; slotVal++) {
                     if (this.view.isSet(listSlots[slotVal], this.context, contextVal)) continue;
-                    new Builder(this.view, this.context, contextVal, this.pattern, listSlots[slotVal]).preventModification().build();
+                    new Builder(this.view, this.context, contextVal, listSlots[slotVal]).preventModification().build();
                 }
             }
         }

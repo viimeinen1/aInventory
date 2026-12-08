@@ -108,6 +108,11 @@ public class View implements InventoryHolder {
         public final Map<Integer, Map<Integer, DynamicBuildContext>> dynamicContextMap = new HashMap<>();
 
         /**
+         * Pattern of this context, set with {@link ContentBuilder#pattern(String...)}
+         */
+        public @Nullable String[] pattern;
+
+        /**
          * Create new SlotGroup. Default context value is 0.
          *
          * @param context context of this group
@@ -400,6 +405,19 @@ public class View implements InventoryHolder {
             this.slotGroups.put(id, group);
         }
         return group;
+    }
+
+    /**
+     * Get pattern of a context
+     *
+     * @param context context
+     * @return rows of the pattern, null if the context has none
+     */
+    @ApiStatus.Internal
+    public @Nullable String[] pattern(String context) {
+        if (ContentBuilder.CONTEXT.GLOBAL.equals(context)) return globalGroup.pattern;
+        var group = this.slotGroups.get(context);
+        return group == null ? null : group.pattern;
     }
 
     /**
@@ -835,14 +853,14 @@ public class View implements InventoryHolder {
         this.slotGroups.clear();
         this.globalGroup.slots.clear();
         this.globalGroup.dynamicContextMap.clear();
+        this.globalGroup.pattern = null;
         values.forEach((context, value) -> getGroup(context).value = value);
 
         content.run(new View.ContentBuilder(
             this,
             ContentBuilder.CONTEXT.DEFAULT,
             0,
-            this.player,
-            null
+            this.player
         ));
         this.slotGroups.values().removeIf(group -> group.slots.isEmpty() && group.dynamicContextMap.isEmpty());
     }
@@ -1726,9 +1744,14 @@ public class View implements InventoryHolder {
     }
 
     /**
-     * Content builder of a view. Slots are set to a context and value, like pages.
+     * Create new ContentBuilder.
+     *
+     * @param view view to place content to
+     * @param context context to place the content to
+     * @param contextValue value of the context to place the content to
+     * @param player player
      */
-    public static class ContentBuilder {
+    public record ContentBuilder(View view, String context, int contextValue, HumanEntity player) {
 
         /**
          * Helper class for setting inventory context.
@@ -1775,57 +1798,6 @@ public class View implements InventoryHolder {
             }
         }
 
-        private final View view;
-        private final String context;
-        private final int contextValue;
-        private final HumanEntity player;
-        private String[] pattern;
-
-        /**
-         * Create new ContentBuilder.
-         *
-         * @param view view to place content to
-         * @param context context to place the content to
-         * @param contextValue value of the context to place the content to
-         * @param player player
-         * @param pattern pattern of the context
-         */
-        @ApiStatus.Internal
-        public ContentBuilder(View view, String context, int contextValue, @Nullable HumanEntity player, @Nullable String[] pattern) {
-            this.view = view;
-            this.context = context;
-            this.contextValue = contextValue;
-            this.player = player;
-            this.pattern = pattern;
-        }
-
-        /**
-         * Get view
-         *
-         * @return view
-         */
-        public View view() {
-            return this.view;
-        }
-
-        /**
-         * Get context
-         *
-         * @return context
-         */
-        public String context() {
-            return this.context;
-        }
-
-        /**
-         * Get context value
-         *
-         * @return context value
-         */
-        public int contextValue() {
-            return this.contextValue;
-        }
-
         /**
          * Get player of the view. Shared inventories have no player, so their view won't open, or closes if it's open.
          *
@@ -1857,8 +1829,8 @@ public class View implements InventoryHolder {
         }
 
         /**
-         * Set pattern of this context. Characters of the pattern can be used as slots, like <code>c.slot('#')</code>.
-         * Contexts created inside this one after this use it too.
+         * Set pattern of this context, shared by all of its values. Characters of the pattern can be used as slots, like <code>c.slot().slot('#')</code>.
+         * A context or list created inside this one after this gets it too, if it has no pattern yet.
          * Rows have to be 9 characters long, and there can't be more rows than in the inventory.
          * <br><br>
          * example pattern for 9x3 inventory:<br><code>
@@ -1870,68 +1842,36 @@ public class View implements InventoryHolder {
          */
         public void pattern(@NotNull String... pattern) {
             Slot.checkPattern(view.inventory.getSize(), pattern);
-            this.pattern = pattern;
+            view.getGroup(context).pattern = pattern;
         }
 
         /**
-         * Get pattern of this context
+         * Create a builder. Slots are added with the builder, like <code>c.slot().slot(4)</code>.
          *
-         * @return rows of the pattern, or null
-         */
-        public @Nullable String[] pattern() {
-            return this.pattern;
-        }
-
-        /**
-         * Create a builder for slots.
-         *
-         * @param slots slots
          * @return new SubSlot builder
          */
-        public Slot.SubSlot.Builder slot(int... slots) {
-            return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, this.pattern, slots);
+        public Slot.SubSlot.Builder slot() {
+            return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue);
         }
 
         /**
-         * Create a builder for slots of these characters in the context pattern.
-         *
-         * @param key character in the pattern
-         * @param more more characters in the pattern
-         * @return new SubSlot builder
-         */
-        public Slot.SubSlot.Builder slot(char key, char... more) {
-            return slot().slot(key, more);
-        }
-
-        /**
-         * Create a builder for slots of this character in a pattern.
-         *
-         * @param key character in the pattern
-         * @param row first row of the pattern
-         * @param rows other rows of the pattern
-         * @return new SubSlot builder
-         */
-        public Slot.SubSlot.Builder slot(char key, String row, String... rows) {
-            return slot().slot(key, row, rows);
-        }
-
-        /**
-         * Create new list. Will continue on the next context value when the slots run out.
-         * <br><br>
-         * The list should be in its own context, so changing the page doesn't change other slots:
+         * Create new list in its own context, so changing the page doesn't change other slots.
+         * Starts from context value 0 and continues on the next one when the slots run out.
          * <pre>
-         *  c.context("list", 0, l -> l.list(items)
+         *  c.list("list", items)
          *      .slot('o')
          *      .each(b -> b.setItem(b.value).preventModification().build())
-         *      .build());
+         *      .build();
          * </pre>
          *
+         * @param context context of the list
          * @param items values in the list
          * @return new list builder
          * @param <T> type of values in the list
          */
-        public <T> Slot.SubSlot.ListBuilder<T> list(@NotNull Collection<T> items) {
-            return new Slot.SubSlot.ListBuilder<>(this.view, this.context, this.contextValue, this.pattern, items);
+        public <T> Slot.SubSlot.ListBuilder<T> list(@NotNull String context, @NotNull Collection<T> items) {
+            inherit(context);
+            return new Slot.SubSlot.ListBuilder<>(this.view, context, items);
         }
 
         /**
@@ -1963,7 +1903,7 @@ public class View implements InventoryHolder {
          * @param content content
          */
         public void context(int contextValue, @NotNull InventoryContent content) {
-            content.run(new ContentBuilder(view, this.context, contextValue, this.player, this.pattern));
+            content.run(new ContentBuilder(view, this.context, contextValue, this.player));
         }
 
         /**
@@ -1973,7 +1913,18 @@ public class View implements InventoryHolder {
          * @param content content
          */
         public void context(@NotNull String context, int contextValue, @NotNull InventoryContent content) {
-            content.run(new ContentBuilder(view, context, contextValue, this.player, this.pattern));
+            inherit(context);
+            content.run(new ContentBuilder(view, context, contextValue, this.player));
+        }
+
+        /**
+         * Give pattern of this context to a context that doesn't have one
+         *
+         * @param context context to give the pattern to
+         */
+        private void inherit(String context) {
+            var group = view.getGroup(context);
+            if (group.pattern == null) group.pattern = view.pattern(this.context);
         }
 
         /**
@@ -1993,19 +1944,18 @@ public class View implements InventoryHolder {
          * @param more more characters in the pattern
          */
         public void dynamic(DynamicBuildContext context, char key, char... more) {
-            dynamic(context, Slot.contextSlots(this.view, this.pattern, key, more));
+            dynamic(context, slot().slot(key, more).slots());
         }
 
         /**
-         * Create dynamic slots from this character in a pattern. The method here will be run on all writes.
+         * Create dynamic slots from <code>#</code> in a pattern. The method here will be run on all writes.
          *
          * @param context context
-         * @param key character in the pattern
          * @param row first row of the pattern
          * @param rows other rows of the pattern
          */
-        public void dynamic(DynamicBuildContext context, char key, String row, String... rows) {
-            dynamic(context, Slot.patternSlots(view.inventory.getSize(), key, row, rows));
+        public void dynamic(DynamicBuildContext context, String row, String... rows) {
+            dynamic(context, slot().slot(row, rows).slots());
         }
 
     }
