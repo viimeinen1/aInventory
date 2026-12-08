@@ -253,7 +253,7 @@ public abstract class AbstractInventory {
         }
 
         /**
-         * Add data that will be created with creator when it's not given. It will be created again on every reload.
+         * Add data that will be created with creator when it's not given. It is created once for every view.
          * <br><br>
          * If the content reads it before it's given and the creator returns null, the inventory won't open.
          *
