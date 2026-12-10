@@ -40,7 +40,7 @@ dependencies (
 ## Updating from 3.4
 
 - `c.set(...)` is `c.item(...)`, slots can also be added to the builder with `.slot(...)`
-- `c.pattern(rows)` sets the pattern of the context, then `.slot('#')` gives the slots of `#`
+- `c.pattern(rows)` sets the pattern of the context, then `c.item('#')` or `.slot('#')` gives the slots of `#`
 - the old `c.pattern(rows)` builder is `c.item().slot(rows)`, it gives the slots of `#` in the rows
 - `c.border`, `c.nextPage` and `c.prevPage` are in `DefaultSlots`, the item for no page is set with `.disabled(...)`
 - `c.list` and `c.patternList` are replaced by `c.list(context, items)...build()`, the list is placed to that context
