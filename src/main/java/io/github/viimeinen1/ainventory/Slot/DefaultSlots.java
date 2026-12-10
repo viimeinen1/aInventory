@@ -18,7 +18,7 @@ import java.util.UUID;
  * </pre>
  * They can also be given a builder, like the builder of a dynamic slot:
  * <pre>
- *  c.dynamic().slot(4).otherwise(b -> DefaultSlots.border(b).build()).build();
+ *  c.dynamic().slot(4).custom(b -> DefaultSlots.border(b).build()).build();
  * </pre>
  * None of them can be modified by players.
  */

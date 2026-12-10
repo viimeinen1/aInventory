@@ -185,12 +185,18 @@ public class README_examples {
                 .otherwise(b -> b.material(Material.GRAY_DYE).name("Disabled").preventModification().build())
                 .build();
 
-            // change the state and write the slot again
+            // slot with custom logic
+            c.dynamic()
+                .slot(0)
+                .custom(b -> b.material(Material.PAPER).name("Enabled: " + enabled).preventModification().build())
+                .build();
+
+            // change the state and write the slots again
             DefaultSlots.button(c).slot(8)
                 .material(Material.LEVER)
                 .action(event -> {
                     enabled = !enabled;
-                    c.view().write(4);
+                    c.view().write(0, 4);
                 })
                 .build();
 

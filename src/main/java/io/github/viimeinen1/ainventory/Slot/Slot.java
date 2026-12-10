@@ -867,6 +867,16 @@ public class Slot {
             }
 
             /**
+             * Another name for {@link ConditionalBuilder#otherwise(DynamicBuildContext)}, for slots without conditions.
+             *
+             * @param builder slot builder
+             * @return this builder
+             */
+            public ConditionalBuilder custom(@Nullable DynamicBuildContext builder) {
+                return otherwise(builder);
+            }
+
+            /**
              * Apply the dynamic slots to the view.
              * <br><br>
              * If nothing is built on a write, the slots are empty and can't be modified.
