@@ -1,8 +1,11 @@
 package io.github.viimeinen1.ainventory.Slot;
 
+import io.github.viimeinen1.ainventory.Interfaces.BuildContext;
 import io.github.viimeinen1.ainventory.Interfaces.DynamicBuildContext;
+import io.github.viimeinen1.ainventory.Interfaces.DynamicCondition;
 import io.github.viimeinen1.ainventory.Interfaces.ItemClick;
 import io.github.viimeinen1.ainventory.Interfaces.ItemRequirement;
+import io.github.viimeinen1.ainventory.Interfaces.ListBuildContext;
 import io.github.viimeinen1.ainventory.View.View;
 import io.papermc.paper.datacomponent.DataComponentType;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -12,12 +15,17 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 /**
  * Complete slot of View, including all SubSlots
@@ -51,6 +59,40 @@ public class Slot {
         else {
             subSlot.write(inventory, slot);
             return true;
+        }
+    }
+
+    /**
+     * Get slots of a character in a pattern.
+     * <br><br>
+     * For example <code>'#'</code> in:<br><code>
+     * "#########"<br>
+     * "#.......#"<br>
+     * "#########"<br></code>
+     * is a border of a 9x3 inventory. Rows have to be 9 characters long.
+     *
+     * @param size size of the inventory
+     * @param key character of the slots
+     * @param pattern rows of the pattern
+     * @return slots, row by row
+     */
+    public static int[] patternSlots(int size, char key, String... pattern) {
+        checkPattern(size, pattern);
+        return IntStream.range(0, pattern.length * 9).filter(slot -> pattern[slot / 9].charAt(slot % 9) == key).toArray();
+    }
+
+    /**
+     * Check that a pattern fits an inventory.
+     * Rows have to be 9 characters long, and there can't be more rows than in the inventory.
+     *
+     * @param size size of the inventory
+     * @param pattern rows of the pattern
+     */
+    @ApiStatus.Internal
+    public static void checkPattern(int size, String... pattern) {
+        if (pattern.length > size / 9) throw new IllegalArgumentException("pattern has more rows than the inventory");
+        for (var row : pattern) {
+            if (row.length() != 9) throw new IllegalArgumentException("pattern row \"" + row + "\" isn't 9 characters");
         }
     }
 
@@ -115,11 +157,16 @@ public class Slot {
         public final boolean clearOnWrite;
 
         /**
+         * Click types, click groups and inventory actions the action runs on, all if empty
+         */
+        public final Set<Object> filter;
+
+        /**
          * Create a new SubSlot
          *
          * @param builder SubSlot builder
          */
-        public SubSlot(Builder builder) {
+        public SubSlot(AbstractBuilder<?> builder) {
             this.item = builder.item;
             this.action = builder.action;
             this.requirement = builder.requirement;
@@ -128,23 +175,8 @@ public class Slot {
             this.preventPlace = builder.preventPlace;
             this.preventTake = builder.preventTake;
             this.placeholder = builder.placeholder;
-            this.clearOnWrite = false;
-        }
-
-        /**
-         * Create new SubSlot from dynamic builder.
-         * @param dynamicBuilder dynamic SubSlot builder
-         */
-        public SubSlot(DynamicBuilder dynamicBuilder) {
-            this.item = dynamicBuilder.item;
-            this.action = dynamicBuilder.action;
-            this.requirement = dynamicBuilder.requirement;
-            this.preventModification = dynamicBuilder.preventModification;
-            this.returnOnClose = dynamicBuilder.returnOnClose;
-            this.preventPlace = dynamicBuilder.preventPlace;
-            this.preventTake = dynamicBuilder.preventTake;
-            this.placeholder = dynamicBuilder.placeholder;
-            this.clearOnWrite = dynamicBuilder.clearOnWrite;
+            this.clearOnWrite = builder instanceof DynamicBuilder dynamicBuilder && dynamicBuilder.clearOnWrite;
+            this.filter = Set.copyOf(builder.filter);
         }
 
         /**
@@ -171,10 +203,30 @@ public class Slot {
         }
 
         /**
-         * Abstract SlotBuilder
+         * Run click action if the click isn't filtered out. This should never be manually run.
+         *
+         * @param event click event
+         */
+        @ApiStatus.Internal
+        public void click(InventoryClickEvent event) {
+            if (filter.isEmpty() || filter.contains(event.getClick()) || filter.contains(event.getAction())) action.run(event);
+        }
+
+        /**
+         * Run click action for items dragged into this slot. This should never be manually run.
+         *
+         * @param event click event made from the drag
+         */
+        @ApiStatus.Internal
+        public void drag(InventoryClickEvent event) {
+            if (filter.isEmpty() || filter.contains(ClickGroup.DRAG)) action.run(event);
+        }
+
+        /**
+         * Slots of a builder
          * @param <T> extending builder
          */
-        public static abstract class AbstractBuilder <T extends AbstractBuilder<T>> {
+        public static abstract class BuilderSlots <T extends BuilderSlots<T>> {
             /**
              * View this slot will get added to
              */
@@ -186,18 +238,102 @@ public class Slot {
             public final String context;
 
             /**
+             * Slots this builder will be applied to.
+             */
+            protected final Set<Integer> slots = new LinkedHashSet<>();
+
+            /**
+             * This builder
+             * @return this
+             */
+            protected abstract T self();
+
+            /**
+             * New slots of a builder
+             *
+             * @param view view to apply the builder to
+             * @param context context to apply the builder to
+             * @param slots slots to apply the builder to
+             */
+            public BuilderSlots(View view, String context, int... slots) {
+                this.view = view;
+                this.context = context;
+                for (int slot : slots) {
+                    this.slots.add(slot);
+                }
+            }
+
+            /**
+             * Get slots of this builder
+             *
+             * @return slots
+             */
+            public int[] slots() {
+                return this.slots.stream().mapToInt(i -> i).toArray();
+            }
+
+            /**
+             * Add slots to this builder
+             *
+             * @param slots slots
+             * @return this builder
+             */
+            public T slot(int... slots) {
+                for (int slot : slots) {
+                    this.slots.add(slot);
+                }
+                return self();
+            }
+
+            /**
+             * Add slots of these characters in the context pattern, set with {@link View.ContentBuilder#pattern(String...)}
+             *
+             * @param key character in the pattern
+             * @param more more characters in the pattern
+             * @return this builder
+             */
+            public T slot(char key, char... more) {
+                var pattern = this.view.pattern(this.context);
+                if (pattern == null) throw new IllegalStateException("no pattern set for '" + key + "'");
+                int size = this.view.getInventory().getSize();
+                slot(Slot.patternSlots(size, key, pattern));
+                for (char next : more) {
+                    slot(Slot.patternSlots(size, next, pattern));
+                }
+                return self();
+            }
+
+            /**
+             * Add slots of <code>#</code> in a pattern
+             *
+             * @param row first row of the pattern
+             * @param rows other rows of the pattern
+             * @return this builder
+             */
+            public T slot(String row, String... rows) {
+                var pattern = new String[rows.length + 1];
+                pattern[0] = row;
+                System.arraycopy(rows, 0, pattern, 1, rows.length);
+                return slot(Slot.patternSlots(this.view.getInventory().getSize(), '#', pattern));
+            }
+        }
+
+        /**
+         * Abstract SlotBuilder
+         * @param <T> extending builder
+         */
+        public static abstract class AbstractBuilder <T extends AbstractBuilder<T>> extends BuilderSlots<T> {
+            /**
              * Context value this builder will be applied to.
              */
             public final int contextValue;
 
-            /**
-             * Slots this builder will be applied to.
-             */
-            public final int[] slots;
             /** Item that will be added to the inventory */
             protected ItemStack item = ItemStack.empty();
             /** Click action */
             protected ItemClick action = null;
+            /** click types, click groups and inventory actions the action is run on */
+            protected final Set<Object> filter = new HashSet<>();
             /** requirement */
             protected ItemRequirement requirement = null;
             /** should the modification of this slot be prevented */
@@ -212,12 +348,6 @@ public class Slot {
             protected boolean placeholder = false;
 
             /**
-             * This builder
-             * @return this
-             */
-            protected abstract T self();
-
-            /**
              * New SubSlot builder
              *
              * @param view view to apply this builder to
@@ -226,10 +356,8 @@ public class Slot {
              * @param slots slots to apply this builder to
              */
             public AbstractBuilder(View view, String context, int contextValue, int... slots) {
-                this.view = view;
-                this.context = context;
+                super(view, context, slots);
                 this.contextValue = contextValue;
-                this.slots = slots;
             }
 
             /**
@@ -391,12 +519,37 @@ public class Slot {
 
             /**
              * Action run when this slot is clicked
+             * <br><br>
+             * Calling this again replaces the action.
              *
              * @param action click action
              * @return this builder
              */
             public T action(@NotNull ItemClick action) {
                 this.action = action;
+                return self();
+            }
+
+            /**
+             * Only run the click action on these clicks. Default is all clicks.<br>
+             * Accepts {@link ClickType}, {@link ClickGroup} and {@link InventoryAction}.
+             * The action is run if any of them matches the click.<br>
+             * Calling this again replaces the filter.
+             * <br><br>
+             * {@link ClickGroup#DRAG} runs the action for every slot items are dragged into.
+             * <br><br>
+             * Filtered clicks don't run the action, so it can't cancel them.
+             * Use {@link AbstractBuilder#require(ItemRequirement)} or the prevents to keep items out of the slot.
+             *
+             * @param filter click types, click groups and inventory actions
+             * @return this builder
+             */
+            public T filter(@NotNull Object... filter) {
+                this.filter.clear();
+                for (var entry : filter) {
+                    this.filter.add(entry);
+                    if (entry instanceof ClickGroup group) this.filter.addAll(group.clicks());
+                }
                 return self();
             }
 
@@ -622,6 +775,17 @@ public class Slot {
             }
 
             /**
+             * Not supported, slots of dynamic slots are set with {@link View.ContentBuilder#dynamic()}
+             *
+             * @param slots slots
+             * @return never returns
+             */
+            @Override
+            public DynamicBuilder slot(int... slots) {
+                throw new UnsupportedOperationException("dynamic slots can't have more slots");
+            }
+
+            /**
              * If this item should be cleared on next write.<br>
              * Default is true
              * @param clearOnWrite true if slot should be wiped on next clear.
@@ -639,7 +803,7 @@ public class Slot {
              * @param orElse builder to use if condition is not met.
              */
             public void buildIfOrElse(boolean condition, DynamicBuildContext orElse) {
-                if (!condition) orElse.run(new DynamicBuilder(this.view, this.context, this.contextValue, this.slots));
+                if (!condition) orElse.run(new DynamicBuilder(this.view, this.context, this.contextValue, slots()));
                 else this.view.applySlots(this);
             }
 
@@ -648,6 +812,193 @@ public class Slot {
                 this.view.applySlots(this);
             }
 
+        }
+
+        /**
+         * Builder for dynamic slots. Conditions are checked on all writes, from top to bottom.
+         */
+        public static class ConditionalBuilder extends BuilderSlots<ConditionalBuilder> {
+
+            private record Entry(DynamicCondition condition, DynamicBuildContext builder) {}
+
+            private final int contextValue;
+            private final List<Entry> entries = new ArrayList<>();
+            private DynamicBuildContext otherwise = null;
+
+            @Override
+            protected ConditionalBuilder self() {
+                return this;
+            }
+
+            /**
+             * New builder for dynamic slots
+             *
+             * @param view view to apply the slots to
+             * @param context context to apply the slots to
+             * @param contextValue context value to apply the slots to
+             */
+            public ConditionalBuilder(View view, String context, int contextValue) {
+                super(view, context);
+                this.contextValue = contextValue;
+            }
+
+            /**
+             * Slot builder that is run if the condition is true, and none of the conditions before it were.
+             *
+             * @param condition condition
+             * @param builder slot builder
+             * @return this builder
+             */
+            public ConditionalBuilder when(@NotNull DynamicCondition condition, @NotNull DynamicBuildContext builder) {
+                this.entries.add(new Entry(condition, builder));
+                return this;
+            }
+
+            /**
+             * Slot builder that is run if none of the conditions were true.
+             * Without conditions it is run on all writes.
+             *
+             * @param builder slot builder
+             * @return this builder
+             */
+            public ConditionalBuilder otherwise(@Nullable DynamicBuildContext builder) {
+                this.otherwise = builder;
+                return this;
+            }
+
+            /**
+             * Another name for {@link ConditionalBuilder#otherwise(DynamicBuildContext)}, for slots without conditions.
+             *
+             * @param builder slot builder
+             * @return this builder
+             */
+            public ConditionalBuilder custom(@Nullable DynamicBuildContext builder) {
+                return otherwise(builder);
+            }
+
+            /**
+             * Apply the dynamic slots to the view.
+             * <br><br>
+             * If nothing is built on a write, the slots are empty and can't be modified.
+             */
+            public void build() {
+                this.view.applyDynamicSlots(this::run, this.context, this.contextValue, slots());
+            }
+
+            /**
+             * Run the slot builder of the first condition that is true
+             *
+             * @param builder dynamic slot builder
+             */
+            private void run(DynamicBuilder builder) {
+                for (var entry : entries) {
+                    if (!entry.condition.run()) continue;
+                    entry.builder.run(builder);
+                    return;
+                }
+                if (otherwise != null) otherwise.run(builder);
+            }
+        }
+
+        /**
+         * List builder. Starts from context value 0 and continues on the next one when the slots run out.
+         *
+         * @param <T> type of values in the list
+         */
+        public static class ListBuilder<T> extends BuilderSlots<ListBuilder<T>> {
+
+            private final Collection<T> items;
+            private Comparator<T> comparator = null;
+            private ListBuildContext<T> each = null;
+            private BuildContext empty = null;
+
+            @Override
+            protected ListBuilder<T> self() {
+                return this;
+            }
+
+            /**
+             * Create new list builder. Slots will be filled in the order they are added.
+             *
+             * @param view view to apply this list to
+             * @param context context of this list
+             * @param items values in this list
+             */
+            public ListBuilder(View view, String context, @NotNull Collection<T> items) {
+                super(view, context);
+                this.items = items;
+            }
+
+            /**
+             * Sort values before placing them
+             *
+             * @param comparator comparator, or null to keep the order of the list
+             * @return this builder
+             */
+            public ListBuilder<T> sort(@Nullable Comparator<T> comparator) {
+                this.comparator = comparator;
+                return this;
+            }
+
+            /**
+             * Slot builder for every value
+             *
+             * @param each slot builder
+             * @return this builder
+             */
+            public ListBuilder<T> each(@NotNull ListBuildContext<T> each) {
+                this.each = each;
+                return this;
+            }
+
+            /**
+             * Slot builder for when the list is empty. Its slots have to be set, a slot of the list works too.
+             * Can't be modified by players.
+             *
+             * @param empty slot builder
+             * @return this builder
+             */
+            public ListBuilder<T> empty(@Nullable BuildContext empty) {
+                this.empty = empty;
+                return this;
+            }
+
+            /**
+             * Place the list to the view.
+             * Unused slots on the last page can't be modified.
+             * <br><br>
+             * Nothing will be placed if slots or {@link ListBuilder#each(ListBuildContext)} are missing.
+             */
+            public void build() {
+                if (slots.isEmpty() || each == null) return;
+                var listSlots = slots();
+
+                // sort items
+                var sorted = comparator == null ? items : items.stream().sorted(comparator).toList();
+
+                if (sorted.isEmpty() && empty != null) empty.run(new Builder(this.view, this.context, 0).preventModification());
+
+                int index = 0;
+                int slotVal = 0;
+                int contextVal = 0;
+                for (T item : sorted) {
+                    if (slotVal >= listSlots.length) {
+                        slotVal = 0;
+                        contextVal++;
+                    }
+                    int slot = listSlots[slotVal];
+                    slotVal++;
+
+                    each.run(new ValuedBuilder<>(this.view, item, this.context, contextVal, index, slot));
+                    index++;
+                }
+
+                // lock unused slots on the last page
+                for (; slotVal < listSlots.length; slotVal++) {
+                    if (this.view.isSet(listSlots[slotVal], this.context, contextVal)) continue;
+                    new Builder(this.view, this.context, contextVal, listSlots[slotVal]).preventModification().build();
+                }
+            }
         }
     }
 }

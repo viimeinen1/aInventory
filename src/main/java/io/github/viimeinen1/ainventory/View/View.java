@@ -7,12 +7,11 @@ import io.github.viimeinen1.ainventory.Inventory.SharedInventory;
 import io.github.viimeinen1.ainventory.Listeners.InventoryListener;
 import io.github.viimeinen1.ainventory.Slot.Slot;
 import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.TooltipDisplay;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.inventory.*;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -109,6 +108,11 @@ public class View implements InventoryHolder {
         public final Map<Integer, Map<Integer, DynamicBuildContext>> dynamicContextMap = new HashMap<>();
 
         /**
+         * Pattern of this context, set with {@link ContentBuilder#pattern(String...)}
+         */
+        public @Nullable String[] pattern;
+
+        /**
          * Create new SlotGroup. Default context value is 0.
          *
          * @param context context of this group
@@ -140,6 +144,186 @@ public class View implements InventoryHolder {
         }
     }
 
+    /**
+     * Data of a view, declared in the inventory builder.
+     * Data given when opening stays until it's given again, or removed with null.
+     */
+    public static class Data {
+
+        /**
+         * Declared data
+         *
+         * @param dataClass class of the data
+         * @param creator creator of the data, or null
+         * @param <T> type of the data
+         */
+        @ApiStatus.Internal
+        public record Type<T>(@NotNull Class<T> dataClass, @Nullable DataCreator<T> creator) {}
+
+        private final Map<String, Type<?>> types;
+        private final HumanEntity player;
+        private final Map<String, Object> given = new HashMap<>();
+        private final Map<String, Object> created = new HashMap<>();
+
+        /**
+         * Create data for a view
+         *
+         * @param types declared data
+         * @param player player of the view, or null
+         */
+        @ApiStatus.Internal
+        public Data(@NotNull Map<String, Type<?>> types, @Nullable HumanEntity player) {
+            this.types = types;
+            this.player = player;
+        }
+
+        /**
+         * Give data to the view. Giving null removes it.
+         *
+         * @param key key of the data
+         * @param value data, or null
+         * @return this
+         */
+        public Data put(@NotNull String key, @Nullable Object value) {
+            var type = types.get(key);
+            if (type == null) throw new IllegalArgumentException("no data with key " + key);
+            if (value == null) {
+                given.remove(key);
+                return this;
+            }
+            if (!type.dataClass().isInstance(value)) throw new IllegalArgumentException("data " + key + " has to be " + type.dataClass().getSimpleName());
+            given.put(key, value);
+            return this;
+        }
+
+        /**
+         * Get data. If it wasn't given, it will be created once with the creator.
+         *
+         * @param key key of the data
+         * @return data
+         * @param <T> type of the data
+         * @throws MissingDataException if there is no data
+         */
+        public <T> @NotNull T get(@NotNull String key) {
+            T value = find(key);
+            if (value == null) throw new MissingDataException(key);
+            return value;
+        }
+
+        /**
+         * Get data.
+         *
+         * @param key key of the data
+         * @param closeIfEmpty if MissingDataException should be thrown when there's no data
+         * @return data, or null
+         * @param <T> type of the data
+         */
+        public <T> @Nullable T get(@NotNull String key, boolean closeIfEmpty) {
+            return closeIfEmpty ? get(key) : find(key);
+        }
+
+        /**
+         * Get data that was given, or create it with the creator.
+         *
+         * @param key key of the data
+         * @return data, or null
+         * @param <T> type of the data
+         */
+        @SuppressWarnings("unchecked")
+        private <T> @Nullable T find(String key) {
+            var type = types.get(key);
+            if (type == null) return null;
+            if (given.containsKey(key)) return (T) given.get(key);
+            var creator = type.creator();
+            if (!created.containsKey(key) && creator != null) created.put(key, creator.run(player));
+            return (T) created.get(key);
+        }
+    }
+
+    /**
+     * Builder for opening a view of an inventory, created with {@link AbstractInventory#open(HumanEntity)}
+     */
+    public static class OpenBuilder {
+
+        private final AbstractInventory inventory;
+        private final HumanEntity player;
+        private final List<DataEditor> editors = new ArrayList<>();
+        private boolean reload = false;
+
+        /**
+         * New open builder
+         *
+         * @param inventory inventory to open a view of
+         * @param player player to open the view for
+         */
+        @ApiStatus.Internal
+        public OpenBuilder(@NotNull AbstractInventory inventory, @NotNull HumanEntity player) {
+            this.inventory = inventory;
+            this.player = player;
+        }
+
+        /**
+         * Reload the view before opening it, like {@link View#reload()}
+         *
+         * @return this builder
+         */
+        public OpenBuilder reload() {
+            this.reload = true;
+            return this;
+        }
+
+        /**
+         * Give data to the view. Giving null removes it.
+         * The view is reset before opening it, like {@link View#reset()}.
+         *
+         * @param key key of the data
+         * @param value data, or null
+         * @return this builder
+         */
+        public OpenBuilder data(@NotNull String key, @Nullable Object value) {
+            return data(data -> data.put(key, value));
+        }
+
+        /**
+         * Edit data of the view.
+         * The view is reset before opening it, like {@link View#reset()}.
+         *
+         * @param data data editor
+         * @return this builder
+         */
+        public OpenBuilder data(@NotNull DataEditor data) {
+            this.editors.add(data);
+            return this;
+        }
+
+        /**
+         * Open the view for the player.
+         * <br><br>
+         * If data is given and the view is open, items in returnOnClose slots are given back to their viewers first.
+         * The view is rebuilt once, so on shared inventories all viewers will see the new data.
+         * Data will not be given if the player doesn't pass the whitelist or the requirement of the inventory.
+         */
+        public void run() {
+            var view = inventory.getView(player);
+            if (!editors.isEmpty()) {
+                if (!view.mayOpen(player)) return;
+                editors.forEach(editor -> editor.run(view.data));
+                view.reset();
+            }
+            else if (reload) view.reloadOnNextOpen = true;
+            view.open(player);
+        }
+    }
+
+    /**
+     * Thrown when data or the player is read, but there is none
+     */
+    public static class MissingDataException extends RuntimeException {
+        private MissingDataException(String key) {
+            super("Missing data for key: " + key);
+        }
+    }
+
     private final Set<UUID> viewers = new HashSet<>();
 
     private final org.bukkit.inventory.Inventory inventory;
@@ -150,15 +334,18 @@ public class View implements InventoryHolder {
     private final ItemClick onClick;
     private final InventoryRequirement requirement;
     private final InventoryOpen open;
+    private final InventoryOpen opened;
     private final InventoryClose close;
     private final boolean whitelisted;
     private final Set<UUID> whitelist;
     private final HumanEntity player;
+    private final Data data;
 
     private final HashMap<String, Animation> animations = new HashMap<>();
     private Animation currentAnimation = null;
 
     private boolean reloadOnNextOpen = false;
+    private boolean deleting = false;
 
     private final HashMap<UUID, ItemStack> pendingCursors = new HashMap<>();
     private final Set<subSlotCoordinate> pendingRemovalSlots = new HashSet<>();
@@ -177,9 +364,11 @@ public class View implements InventoryHolder {
      * @param title title of the inventory that is opened
      * @param requirement requirement for opening this view
      * @param open open action
+     * @param opened action after the open went through
      * @param close close action
      * @param whitelisted if this view is whitelisted
      * @param whitelist whitelisted players
+     * @param data data declared for this view
      * @param player player associated with this view (the view will be built using this player)
      */
     public <T extends AbstractInventory> View(
@@ -190,9 +379,11 @@ public class View implements InventoryHolder {
         @NotNull Component title,
         @Nullable InventoryRequirement requirement,
         @Nullable InventoryOpen open,
+        @Nullable InventoryOpen opened,
         @Nullable InventoryClose close,
         boolean whitelisted,
         Set<UUID> whitelist,
+        @NotNull Map<String, Data.Type<?>> data,
         @Nullable HumanEntity player
     ) {
         this.InventoryRef = InventoryRef;
@@ -200,11 +391,13 @@ public class View implements InventoryHolder {
         this.onClick = onClick;
         this.requirement = requirement;
         this.open = open;
+        this.opened = opened;
         this.close = close;
         this.whitelisted = whitelisted;
         this.whitelist = whitelist;
         this.slotGroups = new HashMap<>();
         this.player = player;
+        this.data = new Data(data, player);
 
         this.inventory = Bukkit.createInventory(this, size.size(), title);
 
@@ -222,17 +415,27 @@ public class View implements InventoryHolder {
      * Delete this view. Closes all viewers' GUIs, and removes view from the inventory linked to this.
      */
     public void delete() {
+        forget();
+
+        this.inventory.close();
+        this.viewers.clear();
+    }
+
+    /**
+     * Remove this view from its inventory and from the views of its player.
+     */
+    private void forget() {
         if (this.InventoryRef != null) {
             if (this.InventoryRef instanceof io.github.viimeinen1.ainventory.Inventory.Inventory inv) {
-                inv.views.remove(player.getUniqueId());
+                inv.views.remove(player.getUniqueId(), this);
             } else if (this.InventoryRef instanceof SharedInventory inv) {
-                inv.view = null;
+                if (inv.view == this) inv.view = null;
             }
         }
-        Storage.playerViews.get(player.getUniqueId()).remove(this);
-
-        this.inventory.getViewers().forEach(HumanEntity::closeInventory);
-        this.viewers.clear();
+        if (player != null) {
+            var views = Storage.playerViews.get(player.getUniqueId());
+            if (views != null) views.remove(this);
+        }
     }
 
     /**
@@ -284,6 +487,19 @@ public class View implements InventoryHolder {
     }
 
     /**
+     * Get pattern of a context
+     *
+     * @param context context
+     * @return rows of the pattern, null if the context has none
+     */
+    @ApiStatus.Internal
+    public @Nullable String[] pattern(String context) {
+        if (ContentBuilder.CONTEXT.GLOBAL.equals(context)) return globalGroup.pattern;
+        var group = this.slotGroups.get(context);
+        return group == null ? null : group.pattern;
+    }
+
+    /**
      * Get the SubSlot that is currently being displayed in this slot.
      *
      * @param slot slot
@@ -294,9 +510,8 @@ public class View implements InventoryHolder {
             return globalGroup.slots.get(slot).slotMap.get(0);
         }
         for (SlotGroup group : this.slotGroups.values()) {
-            if (group.hasSlot(slot)) {
-                return group.getCurrent(slot);
-            }
+            var current = group.getCurrent(slot);
+            if (current != null) return current;
         }
         return null;
     }
@@ -309,7 +524,8 @@ public class View implements InventoryHolder {
      * @param contextValue context value
      * @return true if the slot is set
      */
-    private boolean isSet(int slot, String context, int contextValue) {
+    @ApiStatus.Internal
+    public boolean isSet(int slot, String context, int contextValue) {
         if (this.globalGroup.hasSlot(slot)) return true;
         for (var group : this.slotGroups.values()) {
             if (!group.hasSlot(slot)) continue;
@@ -325,55 +541,51 @@ public class View implements InventoryHolder {
      * @param builder SubSlot builder
      */
     @ApiStatus.Internal
-    public void applySlots(@NotNull Slot.SubSlot.Builder builder) {
-        for (int slot : builder.slots) {
-            if (slot < 0 || slot >= inventory.getSize()) continue;
-            var group = this.getGroup(builder.context);
-            if (!group.slots.containsKey(slot)) group.slots.put(slot, new Slot());
-
-            var prev = group.slots.get(slot).slotMap.get(builder.contextValue);
-            var n = new Slot.SubSlot(builder);
-            if (prev != null) n.storage = prev.storage; // pass storage to new subSlot
-            group.slots.get(slot).slotMap.put(builder.contextValue, n);
-
-            if (!group.possibleValues.contains(builder.contextValue)) group.possibleValues.add(builder.contextValue);
-        }
+    public void applySlots(@NotNull Slot.SubSlot.AbstractBuilder<?> builder) {
+        applySlots(builder, builder.context, builder.contextValue);
     }
 
     /**
-     * Apply slots from dynamic SubSlot builder to this view.<br><br>
-     * TODO: make dynamic slots display above normal slots (?) (then static slots wouldn't get deleted on clearOnWrite())
-     * @param builder dynamic builder
+     * Apply slots from SubSlot builder to a context value of this view.
+     *
+     * @param builder SubSlot builder
+     * @param context context to apply the slots to
+     * @param contextValue context value to apply the slots to
      */
     @ApiStatus.Internal
-    public void applySlots(@NotNull Slot.SubSlot.DynamicBuilder builder) {
-        for (int slot : builder.slots) {
+    public void applySlots(@NotNull Slot.SubSlot.AbstractBuilder<?> builder, @NotNull String context, int contextValue) {
+        for (int slot : builder.slots()) {
             if (slot < 0 || slot >= inventory.getSize()) continue;
-            var group = this.getGroup(builder.context);
+            var group = this.getGroup(context);
             if (!group.slots.containsKey(slot)) group.slots.put(slot, new Slot());
 
-            var prev = group.slots.get(slot).slotMap.get(builder.contextValue);
+            var prev = group.slots.get(slot).slotMap.get(contextValue);
             var n = new Slot.SubSlot(builder);
             if (prev != null) n.storage = prev.storage; // pass storage to new subSlot
-            group.slots.get(slot).slotMap.put(builder.contextValue, n);
+            group.slots.get(slot).slotMap.put(contextValue, n);
 
-            if (!group.possibleValues.contains(builder.contextValue)) group.possibleValues.add(builder.contextValue);
+            if (!group.possibleValues.contains(contextValue)) group.possibleValues.add(contextValue);
         }
     }
 
     /**
      * Apply dynamic slots to this view
+     * <br><br>
+     * TODO: make dynamic slots display above normal slots (?) (then static slots wouldn't get deleted on clearOnWrite())
      * @param builder builder
      * @param context context
      * @param contextValue value
      * @param slots slots
      */
-    private void applyDynamicSlots(@NotNull DynamicBuildContext builder, String context, int contextValue, int... slots) {
+    @ApiStatus.Internal
+    public void applyDynamicSlots(@NotNull DynamicBuildContext builder, String context, int contextValue, int... slots) {
         for (int slot : slots) {
             if (slot < 0 || slot >= inventory.getSize()) continue;
             var group = this.getGroup(context);
             if (!group.dynamicContextMap.containsKey(slot)) group.dynamicContextMap.put(slot, new HashMap<>());
             group.dynamicContextMap.get(slot).put(contextValue, builder);
+
+            if (!group.possibleValues.contains(contextValue)) group.possibleValues.add(contextValue);
         }
     }
 
@@ -468,10 +680,13 @@ public class View implements InventoryHolder {
         for (int slotNum : slots) {
             runDynamicBuilder(this.globalGroup, slotNum);
             if (writeToSlot(inventory, this.globalGroup, slotNum)) continue; // display only global if it exists
+            boolean written = false;
             for (var group : this.slotGroups.values()) {
                 runDynamicBuilder(group, slotNum);
-                if (writeToSlot(inventory, group, slotNum)) break; // display first possible value
+                written = writeToSlot(inventory, group, slotNum);
+                if (written) break; // display first possible value
             }
+            if (!written && hasSlot(slotNum)) inventory.clear(slotNum);
         }
         if (update) update();
     }
@@ -486,8 +701,21 @@ public class View implements InventoryHolder {
     private boolean writeToSlot(Inventory inv, SlotGroup group, int slotNum) {
         if (group == null) return false;
         var slot = group.slots.get(slotNum);
-        if (slot == null) return false;
+        if (slot == null || !slot.slotMap.containsKey(group.value)) return false;
         return slot.write(inv, group.value, slotNum);
+    }
+
+    /**
+     * If any context of this view has this slot.
+     * @param slot slot
+     * @return true if the slot is used
+     */
+    private boolean hasSlot(int slot) {
+        if (this.globalGroup.hasSlot(slot)) return true;
+        for (var group : this.slotGroups.values()) {
+            if (group.hasSlot(slot)) return true;
+        }
+        return false;
     }
 
     /**
@@ -501,12 +729,29 @@ public class View implements InventoryHolder {
         var valueMap = group.dynamicContextMap.get(slot);
         if (valueMap == null) return;
         if (!valueMap.containsKey(group.value)) return;
-        valueMap.get(group.value).run(new Slot.SubSlot.DynamicBuilder(
+        clearDynamicSlot(group, slot);
+        runAction(null, () -> valueMap.get(group.value).run(new Slot.SubSlot.DynamicBuilder(
             this,
             group.context,
             group.value,
             slot
-        ));
+        )));
+    }
+
+    /**
+     * Empty the slot a dynamic builder made on the last write. It can't be modified until it's built again.
+     * Slot will not get emptied if there is storage in it, or it was built with <code>clearOnWrite(false)</code>.
+     *
+     * @param group context
+     * @param slot slot
+     */
+    private void clearDynamicSlot(SlotGroup group, int slot) {
+        var subSlot = group.getCurrent(slot);
+        if (subSlot != null) {
+            if (!subSlot.clearOnWrite) return;
+            if (subSlot.storage != null) return;
+        }
+        new Slot.SubSlot.DynamicBuilder(this, group.context, group.value, slot).preventModification().build();
     }
 
     /**
@@ -535,13 +780,34 @@ public class View implements InventoryHolder {
     /**
      * Open this view for player.
      * Will also trigger {@link View#write()}.
+     * <br><br>
+     * If player has this view open already, it will not be opened again.
+     * <br><br>
+     * If the content reads data that doesn't exist, or the player of a shared inventory, the view will not open and will get deleted.
      *
      * @param player player
      */
     public void open(@NotNull HumanEntity player) {
-        if (reloadOnNextOpen) applyReload();
-        else write();
+        try {
+            if (reloadOnNextOpen) applyReload(false);
+            else write();
+        } catch (MissingDataException e) {
+            deleteOnNextTick();
+            return;
+        }
+        if (deleting) return;
+        // already open
+        if (this.inventory.getViewers().contains(player)) return;
         player.openInventory(this.inventory);
+    }
+
+    /**
+     * Get data of this view. Changes made to the data will affect this view.
+     *
+     * @return data
+     */
+    public @NotNull Data data() {
+        return this.data;
     }
 
     /**
@@ -554,28 +820,127 @@ public class View implements InventoryHolder {
 
     /**
      * Reload inventory completely.
-     * Will delete all contents in the inventory that is player placed,
+     * Will give items in returnOnClose slots back to their viewers, delete all other contents in the inventory that is player placed,
      * and re-run all builder functions.
+     * To delete the items in returnOnClose slots as well, use {@link View#deleteStored(UUID)} first.
      * <br><br>
      * Useful for updating inventory if builder functions give different results depending on a state.
+     * <br><br>
+     * Context values are kept, see {@link View#reset()}. If a page doesn't exist after the reload, the closest lower page will be shown and the content will be built again for it.
      * <br><br>
      * If nobody is viewing the inventory, the reload will happen the next time someone opens the inventory.
      */
     public void reload() {
+        reload(false);
+    }
+
+    /**
+     * Reload now, or on the next open if nobody is viewing the inventory.
+     *
+     * @param reset if all context values are set back to 0
+     */
+    private void reload(boolean reset) {
         if (this.inventory.getViewers().isEmpty()) {
+            if (reset) resetContextValues();
             this.reloadOnNextOpen = true;
             return;
         }
-        applyReload();
+        try {
+            applyReload(reset);
+        } catch (MissingDataException e) {
+            deleteOnNextTick();
+        }
+    }
+
+    /**
+     * Remove this view now, block its clicks and close it on next tick.
+     */
+    private void deleteOnNextTick() {
+        if (deleting) return;
+        this.deleting = true;
+        forget();
+        runOnNextTick(this::delete);
+    }
+
+    /**
+     * Run an action, callback or dynamic builder. Missing data cancels the event and deletes this view.
+     *
+     * @param event event to cancel, or null
+     * @param action action to run
+     */
+    private void runAction(@Nullable Cancellable event, Runnable action) {
+        try {
+            action.run();
+        } catch (MissingDataException e) {
+            if (event != null) event.setCancelled(true);
+            deleteOnNextTick();
+        }
+    }
+
+    /**
+     * Reload inventory completely, and set all context values back to <code>0</code>.
+     * Will give items in returnOnClose slots back to their viewers, and delete all other contents in the inventory that is player placed.
+     */
+    public void reset() {
+        reload(true);
+    }
+
+    /**
+     * Set all context values to 0
+     */
+    private void resetContextValues() {
+        this.slotGroups.values().forEach(group -> group.value = 0);
     }
 
     /**
      * Reload functionality
+     *
+     * @param reset if all context values are set back to 0
      */
-    private void applyReload() {
+    private void applyReload(boolean reset) {
+        this.inventory.getViewers().forEach(this::returnItems);
+        // after the items are back
+        if (reset) resetContextValues();
+
+        // current pages
+        var values = new HashMap<String, Integer>();
+        var hadContent = new HashSet<String>();
+        this.slotGroups.forEach((context, group) -> {
+            values.put(context, group.value);
+            if (group.possibleValues.contains(group.value)) hadContent.add(context);
+        });
+
+        build(values);
+
+        // old page is gone, use the closest lower one
+        boolean moved = false;
+        for (var entry : values.entrySet()) {
+            if (!hadContent.contains(entry.getKey())) continue;
+            var group = this.slotGroups.get(entry.getKey());
+            if (group == null) continue;
+            if (group.possibleValues.contains(entry.getValue())) continue;
+            int value = entry.getValue();
+            entry.setValue(group.possibleValues.stream().filter(v -> v <= value).max(Integer::compare).orElse(0));
+            moved = true;
+        }
+        if (moved) build(values);
+        this.reloadOnNextOpen = false;
+
+        write();
+    }
+
+    /**
+     * Clear this view and run the content builder with these context values.
+     *
+     * @param values context values
+     */
+    private void build(Map<String, Integer> values) {
         this.getInventory().clear();
         this.slotGroups.clear();
-        this.reloadOnNextOpen = false;
+        this.globalGroup.slots.clear();
+        this.globalGroup.dynamicContextMap.clear();
+        this.globalGroup.pattern = null;
+        values.forEach((context, value) -> getGroup(context).value = value);
 
         content.run(new View.ContentBuilder(
             this,
@@ -583,8 +948,7 @@ public class View implements InventoryHolder {
             0,
             this.player
         ));
-
-        write();
+        this.slotGroups.values().removeIf(group -> group.slots.isEmpty() && group.dynamicContextMap.isEmpty());
     }
 
     /**
@@ -748,10 +1112,7 @@ public class View implements InventoryHolder {
     public boolean hasNext(String context) {
         var group = this.slotGroups.get(context);
         if (group == null) return false;
-        for (var slot : group.slots.values()) {
-            if (slot.slotMap.containsKey(group.value + 1)) return true;
-        }
-        return false;
+        return group.possibleValues.contains(group.value + 1);
     }
 
     /**
@@ -762,10 +1123,19 @@ public class View implements InventoryHolder {
     public boolean hasPrev(String context) {
         var group = this.slotGroups.get(context);
         if (group == null) return false;
-        for (var slot : group.slots.values()) {
-            if (slot.slotMap.containsKey(group.value - 1)) return true;
-        }
-        return false;
+        return group.possibleValues.contains(group.value - 1);
+    }
+
+    /**
+     * Get context values that have something set to them.
+     *
+     * @param context context
+     * @return values from lowest to highest, empty if the context doesn't exist
+     */
+    public @NotNull List<Integer> contextValues(String context) {
+        var group = this.slotGroups.get(context);
+        if (group == null) return List.of();
+        return group.possibleValues.stream().sorted().toList();
     }
 
     /**
@@ -777,10 +1147,7 @@ public class View implements InventoryHolder {
     public boolean hasContextValue(String context, int value) {
         var group = this.slotGroups.get(context);
         if (group == null) return false;
-        for (var slot : group.slots.values()) {
-            if (slot.slotMap.containsKey(value)) return true;
-        }
-        return false;
+        return group.possibleValues.contains(value);
     }
 
     /**
@@ -800,15 +1167,41 @@ public class View implements InventoryHolder {
      */
     @ApiStatus.Internal
     public void onOpen(InventoryOpenEvent event) {
-        if (whitelisted && whitelist.contains(event.getPlayer().getUniqueId())) event.setCancelled(true);
-        else if (!(event.getPlayer() instanceof Player pl)) event.setCancelled(true);
-        else if (requirement != null && !requirement.run(pl)) event.setCancelled(true);
+        // stop if event was canceled by some other plugin
+        if (event.isCancelled()) return;
+
+        if (!mayOpen(event.getPlayer())) event.setCancelled(true);
         else if (this.viewers.contains(event.getPlayer().getUniqueId())) event.setCancelled(true); // prevent reopening inventory if it wasn't closed
         else {
-            this.viewers.add(event.getPlayer().getUniqueId());
             if (open == null) return;
-            open.run(event);
+            runAction(event, () -> open.run(event));
         }
+    }
+
+    /**
+     * If player passes the whitelist and the requirement of this view.
+     *
+     * @param player player
+     * @return true if player can open this view
+     */
+    private boolean mayOpen(HumanEntity player) {
+        if (whitelisted && !whitelist.contains(player.getUniqueId())) return false;
+        return player instanceof Player pl && (requirement == null || requirement.run(pl));
+    }
+
+    /**
+     * Handling an open of this view that went through. This should never be manually run.
+     *
+     * @param event InventoryOpenEvent
+     */
+    @ApiStatus.Internal
+    public void onOpened(InventoryOpenEvent event) {
+        this.viewers.add(event.getPlayer().getUniqueId());
+
+        if (this.opened == null) return;
+        runAction(null, () -> this.opened.run(event));
+        // too late to cancel
+        event.setCancelled(false);
     }
 
     /**
@@ -823,20 +1216,48 @@ public class View implements InventoryHolder {
         if (pendingCursor != null) event.getPlayer().setItemOnCursor(pendingCursor);
 
         // return slots with storage and return flag
+        returnItems(event.getPlayer());
+
+        if (this.close != null) runAction(null, () -> this.close.run(event));
+        this.viewers.remove(event.getPlayer().getUniqueId());
+    }
+
+    /**
+     * Give back items in slots with returnOnClose that player has placed.
+     * The slots are written over right away, so placeholders are shown again.
+     *
+     * @param player player
+     */
+    public void returnItems(@NotNull HumanEntity player) {
         for (int i = 0; i < this.inventory.getSize(); i++) {
             var slot = getCurrent(i);
             if (slot == null) continue;
             if (!slot.returnOnClose) continue;
-            if (slot.storage != null && !slot.storage.equals(event.getPlayer().getUniqueId())) continue;
+            if (!player.getUniqueId().equals(slot.storage)) continue;
 
             var item = removeStorage(i);
             if (item == null) continue;
-            event.getPlayer().getInventory().addItem(item)
-                .values().forEach(leftover -> event.getPlayer().dropItem(leftover));
+            slot.write(this.inventory, i);
+            player.getInventory().addItem(item)
+                .values().forEach(leftover -> player.dropItem(leftover));
         }
+    }
 
-        if (this.close != null) this.close.run(event);
-        this.viewers.remove(event.getPlayer().getUniqueId());
+    /**
+     * Delete items that players have placed, without giving them back.
+     * The slots are written over right away, so placeholders are shown again.
+     *
+     * @param uuid uuid of the player whose items are deleted, null to delete everyone's
+     */
+    public void deleteStored(@Nullable UUID uuid) {
+        for (int i = 0; i < this.inventory.getSize(); i++) {
+            var slot = getCurrent(i);
+            if (slot == null || slot.storage == null) continue;
+            if (uuid != null && !uuid.equals(slot.storage)) continue;
+
+            removeStorage(i);
+            slot.write(this.inventory, i);
+        }
     }
 
     /*
@@ -855,6 +1276,11 @@ public class View implements InventoryHolder {
      */
     @ApiStatus.Internal
     public void onClick(InventoryClickEvent event) {
+        // deleted on next tick
+        if (deleting) {
+            event.setCancelled(true);
+            return;
+        }
 
         // stop if event was canceled by some other plugin
         if (event.isCancelled()) return;
@@ -879,7 +1305,11 @@ public class View implements InventoryHolder {
         }
 
         // default action
-        if (this.onClick != null) this.onClick.run(event);
+        if (this.onClick != null) runAction(event, () -> this.onClick.run(event));
+        if (deleting) {
+            event.setCancelled(true);
+            return;
+        }
 
         var action = event.getAction();
 
@@ -905,36 +1335,17 @@ public class View implements InventoryHolder {
 
             // click on empty slot
             case NOTHING -> {
-                if (slot.action != null) slot.action.run(event);
+                if (slot.action != null) runAction(event, () -> slot.click(event));
             }
 
             // placing to empty slot
-            case PLACE_ALL, PLACE_ONE, PLACE_SOME, PLACE_FROM_BUNDLE -> {
-                var item = event.getCursor();
+            case PLACE_ALL, PLACE_ONE, PLACE_SOME -> onPlace(event, slot, event.getCursor());
 
-                // check for bundle
-                var contents = item.getData(DataComponentTypes.BUNDLE_CONTENTS);
-                if (contents != null) {
-                    if (contents.contents().isEmpty()) return;
-
-                    // the first item returned from contents should be the item placed into the slot.
-                    item = contents.contents().getFirst();
-                }
-
-                // wrong kind of item
-                if (slot.requirement != null && !slot.requirement.isAllowed(item)) event.setCancelled(true);
-
-                // no placing
-                else if (slot.preventPlace) event.setCancelled(true);
-
-                // no prevents
-                else {
-                    if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
-
-                    // if we placed an item, we set storage to true
-                    if (!event.isCancelled()) slot.storage = event.getWhoClicked().getUniqueId();
-                }
+            // the first item in the bundle comes out
+            case PLACE_FROM_BUNDLE -> {
+                var contents = event.getCursor().getData(DataComponentTypes.BUNDLE_CONTENTS);
+                var item = contents == null || contents.contents().isEmpty() ? event.getCursor() : contents.contents().getFirst();
+                onPlace(event, slot, item);
             }
 
             // picking up
@@ -948,7 +1359,7 @@ public class View implements InventoryHolder {
                     if (slot.preventModification) event.setCancelled(true);
                     // if there's no player placed items in the slot, and the item is only placeholder; block
                     if (slot.storage == null && slot.placeholder) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
 
                     // if we took everything, storage has to be false
                     if (!event.isCancelled() && takesAll(event)) removeStorage(event.getSlot());
@@ -962,7 +1373,7 @@ public class View implements InventoryHolder {
                 else if (slot.preventTake && slot.storage != null) event.setCancelled(true);
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
 
                     if (!event.isCancelled()) {
                         // phantom take; remove from cursor on next tick (if the event goes through)
@@ -993,7 +1404,7 @@ public class View implements InventoryHolder {
                 else if (slot.preventTake && slot.storage != null) event.setCancelled(true);
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
                     if (!event.isCancelled()) {
                         // phantom remove; remove from slot on next tick (if the event goes through)
                         // do same if slot is placeholder and there's no player placed items in the slot
@@ -1019,7 +1430,7 @@ public class View implements InventoryHolder {
                 // no prevents
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
 
                     // if we took everything, storage has to be false
                     if (!event.isCancelled() && takesAll(event)) removeStorage(event.getSlot());
@@ -1031,7 +1442,7 @@ public class View implements InventoryHolder {
                 if (slot.preventTake) event.setCancelled(true);
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
                 }
             }
 
@@ -1043,7 +1454,7 @@ public class View implements InventoryHolder {
                 // no prevents
                 else {
                     if (slot.preventModification) event.setCancelled(true);
-                    if (slot.action != null) slot.action.run(event);
+                    if (slot.action != null) runAction(event, () -> slot.click(event));
 
                     // if we took everything, storage has to be false
                     if (!event.isCancelled() && takesAll(event)) removeStorage(event.getSlot());
@@ -1056,6 +1467,30 @@ public class View implements InventoryHolder {
             case DROP_ALL_CURSOR, DROP_ONE_CURSOR -> {
                 // just drop them if you want
             }
+        }
+    }
+
+    /**
+     * Handle placing items to a slot.
+     *
+     * @param event click event
+     * @param slot clicked slot
+     * @param item item that is placed
+     */
+    private void onPlace(InventoryClickEvent event, Slot.SubSlot slot, ItemStack item) {
+        // wrong kind of item
+        if (slot.requirement != null && !slot.requirement.isAllowed(item)) event.setCancelled(true);
+
+        // no placing
+        else if (slot.preventPlace) event.setCancelled(true);
+
+        // no prevents
+        else {
+            if (slot.preventModification) event.setCancelled(true);
+            if (slot.action != null) runAction(event, () -> slot.click(event));
+
+            // if we placed an item, we set storage to true
+            if (!event.isCancelled()) slot.storage = event.getWhoClicked().getUniqueId();
         }
     }
 
@@ -1086,7 +1521,7 @@ public class View implements InventoryHolder {
 
         // onClick action
         if (pluginInventory) {
-            if (this.onClick != null) this.onClick.run(event);
+            if (this.onClick != null) runAction(event, () -> this.onClick.run(event));
             if (event.isCancelled()) return;
         }
 
@@ -1129,14 +1564,14 @@ public class View implements InventoryHolder {
 
             // non-max-stack items
             for (int i : sortedSlots) {
-                if (cursorItem.getAmount() >= cursorItem.getMaxStackSize()) {break;}
+                if (deleting || cursorItem.getAmount() >= cursorItem.getMaxStackSize()) {break;}
                 var item = itemList.get(i);
                 if (item.getAmount() == item.getMaxStackSize()) continue;
 
                 var slot = slotList.get(i);
                 if (slot != null) {
                     if (slot.action != null) {
-                        slot.action.run(event);
+                        runAction(event, () -> slot.click(event));
                         if (event.isCancelled()) {
                             event.setCancelled(false);
                             continue;
@@ -1179,14 +1614,14 @@ public class View implements InventoryHolder {
             // repeat for max-stacks
             if (cursorItem.getAmount() < cursorItem.getMaxStackSize()) {
                 for (int i : sortedSlots) {
-                    if (cursorItem.getAmount() >= cursorItem.getMaxStackSize()) {break;}
+                    if (deleting || cursorItem.getAmount() >= cursorItem.getMaxStackSize()) {break;}
                     var item = itemList.get(i);
                     if (item.getAmount() != item.getMaxStackSize()) continue;
 
                     var slot = slotList.get(i);
                     if (slot != null) {
                         if (slot.action != null) {
-                            slot.action.run(event);
+                            runAction(event, () -> slot.click(event));
                             if (event.isCancelled()) {
                                 event.setCancelled(false);
                                 continue;
@@ -1243,7 +1678,7 @@ public class View implements InventoryHolder {
             if (slot != null) {
                 if (slot.preventTake || slot.preventModification) return cursorItem.getAmount();
                 if (slot.action != null) {
-                    slot.action.run(event);
+                    runAction(event, () -> slot.click(event));
                     if (event.isCancelled()) {
                         event.setCancelled(false);
                         return cursorItem.getAmount();
@@ -1277,7 +1712,7 @@ public class View implements InventoryHolder {
         if (event.isCancelled()) return;
 
         // isAllowed default click action
-        if (this.onClick != null) this.onClick.run(event);
+        if (this.onClick != null) runAction(event, () -> this.onClick.run(event));
         if (event.isCancelled()) return;
 
         // recreate functionality
@@ -1308,13 +1743,13 @@ public class View implements InventoryHolder {
         // move items
         int remain = transferStack.getAmount();
         for (var slot : applicableSlots) {
-            if (remain <= 0) {break;}
+            if (deleting || remain <= 0) {break;}
             ItemStack curr = inventory.getItem(slot);
             var subSlot = slotMap.get(slot);
 
             // trigger action right before setting the item
             if (subSlot != null && subSlot.action != null) {
-                subSlot.action.run(event);
+                runAction(event, () -> subSlot.click(event));
                 if (event.isCancelled()) {
                     event.setCancelled(false);
                     continue; // don't add if action doesn't pass
@@ -1350,6 +1785,7 @@ public class View implements InventoryHolder {
     public void onDrag(InventoryDragEvent event) {
         if (event.isCancelled()) return;
         event.setCancelled(true);
+        if (deleting) return;
 
         if (pendingCursors.containsKey(event.getWhoClicked().getUniqueId())) return;
 
@@ -1358,6 +1794,7 @@ public class View implements InventoryHolder {
 
         // remove slots that can't be placed to
         for (var slot : slots) {
+            if (deleting) return;
             var slotInv = event.getView().getInventory(slot);
             if (event.getView().getTopInventory().equals(slotInv)) {
                 var subSlot = getCurrent(event.getView().convertSlot(slot));
@@ -1368,7 +1805,7 @@ public class View implements InventoryHolder {
                     if (subSlot.action != null) {
                         @SuppressWarnings("UnstableApiUsage")
                         var e = new InventoryClickEvent(event.getView(), InventoryType.SlotType.CONTAINER, slot, ClickType.UNKNOWN, InventoryAction.PLACE_SOME);
-                        subSlot.action.run(e);
+                        runAction(e, () -> subSlot.drag(e));
                         if (e.isCancelled()) {
                             continue;
                         }
@@ -1377,7 +1814,7 @@ public class View implements InventoryHolder {
             }
             actualSlots.add(slot);
         }
-        if (actualSlots.isEmpty()) return;
+        if (deleting || actualSlots.isEmpty()) return;
 
         var oldCursor = event.getOldCursor();
         int amountPerSlot = event.getType().equals(DragType.EVEN) ? oldCursor.getAmount() / actualSlots.size() : 1;
@@ -1471,6 +1908,28 @@ public class View implements InventoryHolder {
         }
 
         /**
+         * Get current player.<br>
+         * <br>
+         * If accessed from Shared inventory – which does not have a player – view will not open (or closes if currently open).
+         * Use {@link ContentBuilder#player(boolean)} for nullable value.
+         * @return player
+         */
+        public @NotNull HumanEntity player() {
+            if (this.player == null) throw new MissingDataException("player");
+            return this.player;
+        }
+
+        /**
+         * Get player of the view.
+         *
+         * @param closeIfEmpty if the view should close when there's no player
+         * @return player, or null
+         */
+        public @Nullable HumanEntity player(boolean closeIfEmpty) {
+            return closeIfEmpty ? player() : this.player;
+        }
+
+        /**
          * Create new animation.
          *
          * @param id id of animation
@@ -1481,224 +1940,84 @@ public class View implements InventoryHolder {
         }
 
         /**
-         * Create new list.
-         * @param items items in this list
-         * @param context context builder for this list
-         * @param pattern pattern of the slots
-         * @param <T> type of values in this list
-         */
-        public <T> void patternList(@NotNull List<T> items, @NotNull ListBuildContext<T> context, String... pattern) {
-            patternList(items, null, context, pattern);
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param comparator comparator for sorting the list
-         * @param context context builder for this list
-         * @param pattern pattern of the slots
-         * @param <T> type of values in this list
-         */
-        public <T> void patternList(@NotNull List<T> items, @Nullable Comparator<T> comparator, @NotNull ListBuildContext<T> context, String... pattern) {
-            list(items, comparator, context, getSlotsFromPattern(pattern));
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param context context builder for this list
-         * @param row of slot
-         * @param column of slot
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, int row, int column, @NotNull ListBuildContext<T> context) {
-            list(items, context, new SlotCoordinate(row, column));
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param comparator comparator for sorting the list
-         * @param context context builder for this list
-         * @param row of slot
-         * @param column of slot
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, @Nullable Comparator<T> comparator, int row, int column, @NotNull ListBuildContext<T> context) {
-            list(items, comparator, context, new SlotCoordinate(row, column));
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param context context builder for this list
-         * @param coordinate coordinate of slot
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, ListBuildContext<T> context, @NotNull SlotCoordinate coordinate) {
-            list(items, null, context, coordinate.asSlot());
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param comparator comparator for sorting the list
-         * @param context context builder for this list
-         * @param coordinate coordinate of slot
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, @Nullable Comparator<T> comparator, ListBuildContext<T> context, @NotNull SlotCoordinate coordinate) {
-            list(items, comparator, context, coordinate.asSlot());
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param context context builder for this list
-         * @param slots slots to place this list to
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, @NotNull ListBuildContext<T> context, int... slots) {
-            list(items, null, context, slots);
-        }
-
-        /**
-         * Create new list.
-         * @param items items in this list
-         * @param comparator comparator for sorting the list
-         * @param context context builder for this list
-         * @param slots slots to place this list to
-         * @param <T> type of values in this list
-         */
-        public <T> void list(@NotNull List<T> items, @Nullable Comparator<T> comparator, @NotNull ListBuildContext<T> context, int... slots) {
-            if (slots == null || slots.length == 0) return;
-
-            // sort items
-            var sorted = comparator == null ? items : items.stream().sorted(comparator).toList();
-
-            int index = 0;
-            int slotVal = 0;
-            int contextVal = this.contextValue;
-            for (T item : sorted) {
-                if (slotVal >= slots.length) {
-                    slotVal = 0;
-                    contextVal++;
-                }
-                int slot = slots[slotVal];
-                slotVal++;
-
-                context.run(new Slot.SubSlot.ValuedBuilder<>(this.view, item, this.context, contextVal, index, slot));
-                index++;
-            }
-
-            // lock unused slots on the last page
-            for (; slotVal < slots.length; slotVal++) {
-                if (this.view.isSet(slots[slotVal], this.context, contextVal)) continue;
-                new Slot.SubSlot.Builder(this.view, this.context, contextVal, slots[slotVal]).preventModification().build();
-            }
-        }
-
-        /**
-         * create builder for slots in pattern.
+         * Set pattern of this context, shared by all of its values. Characters of the pattern can be used as slots, like <code>c.item('#')</code>.
+         * A context or list created inside this one after this gets it too, if it has no pattern yet.
+         * Rows have to be 9 characters long, and there can't be more rows than in the inventory.
          * <br><br>
-         * For example:<br><code>
-         * "#########"<br>
-         * "#.......#"<br>
-         * "#########"<br></code>
-         * would create a border to a 3x9 inventory
-         * <br><br>
-         * if inventory is not correct size, the items will not get applied,
-         * and an error will be displayed in console.
-         * <br><br>
-         * All other strings except for the item string will be empty slots.
+         * example pattern for 9x3 inventory:<br><code>
+         * "####h####"<br>
+         * "#ooooooo#"<br>
+         * "p###x###n"<br></code>
          *
-         * @param pattern pattern for placing items
-         * @return builder
+         * @param pattern rows of the pattern
          */
-        public Slot.SubSlot.Builder pattern(String... pattern) {
-            return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, getSlotsFromPattern(pattern));
-        }
-
-        private int[] getSlotsFromPattern(String... pattern) {
-            if (pattern.length * 9 != view.inventory.getSize()) return new int[0];
-            for (String s : pattern) {
-                if (s.length() != 9) return new int[0];
-            }
-
-            List<Integer> slotList = new ArrayList<>();
-            int row = 0;
-            for (String t : pattern) {
-                int column = 0;
-                for (String s : t.split("")) {
-                    if (s.equals("#")) slotList.add(row * 9 + column);
-                    column++;
-                }
-                row++;
-            }
-
-            int[] slots = new int[slotList.size()];
-            for (int i = 0; i < slots.length; i++) {
-                slots[i] = slotList.get(i);
-            }
-
-            return slots;
+        public void pattern(@NotNull String... pattern) {
+            Slot.checkPattern(view.inventory.getSize(), pattern);
+            view.getGroup(context).pattern = pattern;
         }
 
         /**
-         * Slot coordinate
-         *
-         * @param row row
-         * @param column column
-         */
-        public record SlotCoordinate(int row, int column) {
-            /**
-             * Get this coordinate as a slot.
-             * @return slot
-             */
-            public int asSlot() {
-                return row * 9 + column;
-            }
-
-            /**
-             * Create new coordinate from row and column
-             * @param row row
-             * @param column column
-             * @return new SlotCoordinate
-             */
-            public static SlotCoordinate of(int row, int column) {
-                return new SlotCoordinate(row, column);
-            }
-        }
-
-        /**
-         * Create a builder for slot in coordinates
-         *
-         * @param row row
-         * @param column column
-         * @return new SubSlot builder
-         */
-        public Slot.SubSlot.Builder setCoordinate(int row, int column) {
-            return set(new SlotCoordinate(row, column));
-        }
-
-        /**
-         * Create a builder for slot in coordinates
-         *
-         * @param coordinate coordinates of a slot
-         * @return new SubSlot builder
-         */
-        public Slot.SubSlot.Builder set(@NotNull SlotCoordinate coordinate) {
-                return set(coordinate.asSlot());
-            }
-
-        /**
-         * Create a builder for slots.
+         * Create a builder for slots. Slots can also be added with the builder, like <code>c.item(4).slot('#')</code>.
          *
          * @param slots slots
          * @return new SubSlot builder
          */
-        public Slot.SubSlot.Builder set(int... slots) {
+        public Slot.SubSlot.Builder item(int... slots) {
             return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, slots);
+        }
+
+        /**
+         * Create a builder for slots of these characters in the context pattern, set with {@link ContentBuilder#pattern(String...)}
+         *
+         * @param key character in the pattern
+         * @param more more characters in the pattern
+         * @return new SubSlot builder
+         */
+        public Slot.SubSlot.Builder item(char key, char... more) {
+            return item().slot(key, more);
+        }
+
+        /**
+         * Create new list in its own context, so changing the page doesn't change other slots.
+         * Starts from context value 0 and continues on the next one when the slots run out.
+         * <pre>
+         *  c.list("list", items)
+         *      .slot('o')
+         *      .each(b -> b.setItem(b.value).preventModification().build())
+         *      .build();
+         * </pre>
+         *
+         * @param context context of the list
+         * @param items values in the list
+         * @return new list builder
+         * @param <T> type of values in the list
+         */
+        public <T> Slot.SubSlot.ListBuilder<T> list(@NotNull String context, @NotNull Collection<T> items) {
+            inherit(context);
+            return new Slot.SubSlot.ListBuilder<>(this.view, context, items);
+        }
+
+        /**
+         * Get data of the view. If it doesn't exist, the view won't open, or closes if it's open.
+         *
+         * @param key key of the data
+         * @return data
+         * @param <T> type of the data
+         */
+        public <T> @NotNull T data(@NotNull String key) {
+            return view.data.get(key);
+        }
+
+        /**
+         * Get data of the view.
+         *
+         * @param key key of the data
+         * @param closeIfEmpty if the view should close when there's no data
+         * @return data, or null
+         * @param <T> type of the data
+         */
+        public <T> @Nullable T data(@NotNull String key, boolean closeIfEmpty) {
+            return view.data.get(key, closeIfEmpty);
         }
 
         /**
@@ -1717,116 +2036,34 @@ public class View implements InventoryHolder {
          * @param content content
          */
         public void context(@NotNull String context, int contextValue, @NotNull InventoryContent content) {
+            inherit(context);
             content.run(new ContentBuilder(view, context, contextValue, this.player));
         }
 
         /**
-         * Create dynamic slot(s). The method here will be run on all writes.
-         * @param context context
-         * @param slots slots
+         * Give pattern of this context to a context that doesn't have one
+         *
+         * @param context context to give the pattern to
          */
-        public void dynamic(DynamicBuildContext context, int... slots) {
-            this.view.applyDynamicSlots(context, this.context, this.contextValue, slots);
+        private void inherit(String context) {
+            var group = view.getGroup(context);
+            if (group.pattern == null) group.pattern = view.pattern(this.context);
         }
 
-        /*
-            Modules
-         */
-
         /**
-         * Create a border to slots.
-         * <br><br>
-         * Is shortened version of:
+         * Create a builder for dynamic slots. Its conditions and slot builders will be run on all writes.
          * <pre>
-         *  context.set(slots)
-         *      .material(material)
-         *      .setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().hideTooltip(true).build())
-         *      .preventModification()
+         *  c.dynamic()
+         *      .slot(4)
+         *      .when(() -> enabled, b -> b.material(Material.LIME_DYE).preventModification().build())
+         *      .otherwise(b -> b.material(Material.GRAY_DYE).preventModification().build())
          *      .build();
          * </pre>
          *
-         * @param material material of border
-         * @param slots slots to place border in
+         * @return new builder for dynamic slots
          */
-        public void border(@NotNull Material material, int... slots) {
-            set(slots)
-                .material(material)
-                .setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().hideTooltip(true).build())
-                .preventModification()
-                .build();
-        }
-
-        /**
-         * Create a border to a pattern.
-         * <br><br>
-         * use "#" to signal item, and any other character to signal no item.
-         * <br><br>
-         * Is shortened version of:
-         * <pre>
-         *  context.pattern(pattern)
-         *      .material(material)
-         *      .setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().hideTooltip(true).build())
-         *      .preventModification()
-         *      .build();
-         * </pre>
-         *
-         * @param material material of border
-         * @param pattern pattern the border is placed to
-         */
-        public void border(@NotNull Material material, String... pattern) {
-            border(material, getSlotsFromPattern(pattern));
-        }
-
-        /**
-         * Will display item created with nextPageContext if pageContext has items in next contextValue. If not, noNextPageContext will be displayed.
-         * <br><br>
-         * Item is set to every context value of pageContext, so it changes with the page. Should be called after the page contents are set.
-         * <br><br>
-         * Action <code>view.next(pageContext)</code> will be automatically added. If you want to create your own action, please remember to use {@link View#next(String)} again to make sure page is turned correctly.
-         *
-         * @param pageContext context to read from
-         * @param nextPageContext next page item
-         * @param noNextPageContext no next page item
-         * @param slots slot(s) to place to
-         */
-        public void nextPage(@NotNull String pageContext, @NotNull BuildContext nextPageContext, @NotNull BuildContext noNextPageContext, int... slots) {
-            var group = this.view.slotGroups.get(pageContext);
-            if (group == null || group.possibleValues.isEmpty()) {
-                noNextPageContext.run(new Slot.SubSlot.Builder(this.view, CONTEXT.DEFAULT, 0, slots));
-                return;
-            }
-
-            var values = group.possibleValues.stream().sorted().toList();
-            for (int value : values) {
-                if (!values.contains(value + 1)) noNextPageContext.run(new Slot.SubSlot.Builder(this.view, pageContext, value, slots));
-                else nextPageContext.run(new Slot.SubSlot.Builder(this.view, pageContext, value, slots).action(_ -> this.view.next(pageContext)));
-            }
-        }
-
-        /**
-         * Will display item created with prevPageContext if pageContext has items in previous contextValue. If not, noPrevPageContext will be displayed.
-         * <br><br>
-         * Item is set to every context value of pageContext, so it changes with the page. Should be called after the page contents are set.
-         * <br><br>
-         * Action <code>view.prev(pageContext)</code> will be automatically added. If you want to create your own action, please remember to use {@link View#prev(String)} again to make sure page is turned correctly.
-         *
-         * @param pageContext context to read from
-         * @param prevPageContext next page item
-         * @param noPrevPageContext no next page item
-         * @param slots slot(s) to place to
-         */
-        public void prevPage(@NotNull String pageContext, @NotNull BuildContext prevPageContext, @NotNull BuildContext noPrevPageContext, int... slots) {
-            var group = this.view.slotGroups.get(pageContext);
-            if (group == null || group.possibleValues.isEmpty()) {
-                noPrevPageContext.run(new Slot.SubSlot.Builder(this.view, CONTEXT.DEFAULT, 0, slots));
-                return;
-            }
-
-            var values = group.possibleValues.stream().sorted().toList();
-            for (int value : values) {
-                if (!values.contains(value - 1)) noPrevPageContext.run(new Slot.SubSlot.Builder(this.view, pageContext, value, slots));
-                else prevPageContext.run(new Slot.SubSlot.Builder(this.view, pageContext, value, slots).action(_ -> this.view.prev(pageContext)));
-            }
+        public Slot.SubSlot.ConditionalBuilder dynamic() {
+            return new Slot.SubSlot.ConditionalBuilder(this.view, this.context, this.contextValue);
         }
 
     }
