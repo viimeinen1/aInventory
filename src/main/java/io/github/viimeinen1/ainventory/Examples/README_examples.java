@@ -208,10 +208,14 @@ public class README_examples {
         // created from the player if it's not given
         .data("name", String.class, p -> p.getName() + "'s target")
 
+        // default value
+        .data("amount", Integer.class, 1)
+
         .content(c -> {
             String target = c.data("target");
             String name = c.data("name");
-            c.slot().slot(4).material(Material.NAME_TAG).name(name).lore(target).preventModification().build();
+            int amount = c.data("amount");
+            c.slot().slot(4).material(Material.NAME_TAG).name(name).lore(target).amount(amount).preventModification().build();
             DefaultSlots.border(c).slot(0, 1, 2, 3, 5, 6, 7, 8).build();
         }).build();
 

@@ -278,6 +278,21 @@ public abstract class AbstractInventory {
         }
 
         /**
+         * Add data that will be defaultValue when it's not given. Every view gets the same value.
+         *
+         * @param key key of the data
+         * @param dataClass class of the data
+         * @param defaultValue value of the data if it's not given
+         * @return this builder
+         * @param <T> type of the data
+         * @throws ClassCastException if defaultValue is not of dataClass
+         */
+        public <T> Builder data(@NotNull String key, @NotNull Class<T> dataClass, @NotNull Object defaultValue) {
+            T value = dataClass.cast(defaultValue);
+            return data(key, dataClass, player -> value);
+        }
+
+        /**
          * Requirement to use this inventory.
          * <br><br>
          * Players will be able to access this inventory only if they pass this requirement. If not set, the inventory will let everyone access it.
