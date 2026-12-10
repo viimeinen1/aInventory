@@ -3,6 +3,7 @@ package io.github.viimeinen1.ainventory.Listeners;
 import io.github.viimeinen1.ainventory.View.View;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -34,11 +35,12 @@ public class InventoryListener implements Listener {
      * Register listener for aInventory.
      * Without initializing the listener, the click functions will not work.
      * <br><br>
-     * Will fail silently if this listener was already initialized
+     * Will fail silently if this listener was already initialized, or if the plugin is disabled
      */
     public static void registerListener() {
         if (initialized) return;
         var plugin = JavaPlugin.getProvidingPlugin(InventoryListener.class);
+        if (!plugin.isEnabled()) return;
         plugin.getServer().getPluginManager().registerEvents(instance, plugin);
         initialized = true;
     }
@@ -49,6 +51,7 @@ public class InventoryListener implements Listener {
     public static void unregisterListener() {
         if (!initialized) return;
         HandlerList.unregisterAll(instance);
+        initialized = false;
     }
 
     /**
@@ -60,6 +63,17 @@ public class InventoryListener implements Listener {
         Inventory inv = event.getView().getTopInventory();
         if (!(inv.getHolder(false) instanceof View view)) {return;}
         view.onOpen(event);
+    }
+
+    /**
+     * Inventory open event after all other plugins. Event will be passed to the respective view if it wasn't canceled.
+     * @param event event
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public static void onInventoryOpened(InventoryOpenEvent event) {
+        Inventory inv = event.getView().getTopInventory();
+        if (!(inv.getHolder(false) instanceof View view)) {return;}
+        view.onOpened(event);
     }
 
     /**
@@ -101,8 +115,8 @@ public class InventoryListener implements Listener {
      */
     @EventHandler
     public static void onPlayerLeave(PlayerQuitEvent event) {
-        // delete async to avoid any lag caused by dubious amounts of views.
-        Bukkit.getScheduler().runTaskAsynchronously(JavaPlugin.getProvidingPlugin(InventoryListener.class), () -> View.Storage.deletePlayer(event.getPlayer().getUniqueId()));
+        // closing inventories has to happen on the main thread
+        Bukkit.getScheduler().runTask(JavaPlugin.getProvidingPlugin(InventoryListener.class), () -> View.Storage.deletePlayer(event.getPlayer().getUniqueId()));
     }
 
 }

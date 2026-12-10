@@ -75,22 +75,36 @@ public abstract class AbstractInventory {
 
     /**
      * Reload this inventory.
-     * Will delete all contents in the inventory that is player placed,
+     * Will give items in returnOnClose slots back to their viewers, delete all other contents in the inventory that is player placed,
      * and re-run all builder functions.
      * <br><br>
      * Useful for updating inventory if builder functions give different results depending on a state.
+     * <br><br>
+     * Context values are kept, see {@link AbstractInventory#reset()}.
      * <br><br>
      * If nobody is viewing the inventory, the reload will happen the next time someone opens the inventory.
      */
     public abstract void reload();
 
     /**
-     * Open a view to this inventory for player.
+     * Reload this inventory, and set all context values back to <code>0</code>.
+     * Will give items in returnOnClose slots back to their viewers, and delete all other contents in the inventory that is player placed.
+     */
+    public abstract void reset();
+
+    /**
+     * Create a builder for opening a view to this inventory for player. The view opens with {@link View.OpenBuilder#run()}.
+     * <pre>
+     *  inventory.open(player).run();
+     *  inventory.open(player).reload().run();
+     *  inventory.open(player).data("target", uuid).run();
+     * </pre>
      *
      * @param player player
+     * @return new open builder
      */
-    public void open(@NotNull HumanEntity player) {
-        getView(player).open(player);
+    public View.OpenBuilder open(@NotNull HumanEntity player) {
+        return new View.OpenBuilder(this, player);
     }
 
     /**
@@ -118,12 +132,16 @@ public abstract class AbstractInventory {
         protected InventoryRequirement requirement;
         /** open action */
         protected InventoryOpen open;
+        /** action after the open went through */
+        protected InventoryOpen opened;
         /** close action */
         protected InventoryClose close;
         /** if only whitelisted players can access inventory */
         protected boolean whitelisted = false;
         /** whitelisted players */
         protected Set<UUID> whitelist = new HashSet<>();
+        /** data declared for views */
+        protected Map<String, View.Data.Type<?>> data = new HashMap<>();
 
         /**
          * Inventory builder
@@ -144,12 +162,22 @@ public abstract class AbstractInventory {
         }
 
         /**
-         * Add open function.
+         * Add open function. Other plugins can still cancel the open after it runs.
          * @param fn action that is executed when inventory is opened
          * @return this builder
          */
         public Builder open(@Nullable InventoryOpen fn) {
             this.open = fn;
+            return this;
+        }
+
+        /**
+         * Add opened function. It only runs if nothing canceled the open, and it can't cancel the open.
+         * @param fn action that is executed when the open goes through
+         * @return this builder
+         */
+        public Builder opened(@Nullable InventoryOpen fn) {
+            this.opened = fn;
             return this;
         }
 
@@ -216,6 +244,52 @@ public abstract class AbstractInventory {
         public Builder whitelist(UUID... uuid) {
             this.whitelist.addAll(Arrays.asList(uuid));
             return this;
+        }
+
+        /**
+         * Add data that has to be given when opening with {@link View.OpenBuilder#data(String, Object)}.
+         * <br><br>
+         * If the content reads it before it's given, the inventory won't open.
+         *
+         * @param key key of the data
+         * @param dataClass class of the data
+         * @return this builder
+         * @param <T> type of the data
+         */
+        public <T> Builder data(@NotNull String key, @NotNull Class<T> dataClass) {
+            return data(key, dataClass, null);
+        }
+
+        /**
+         * Add data that will be created with creator when it's not given. It is created once for every view.
+         * <br><br>
+         * If the content reads it before it's given and the creator returns null, the inventory won't open.
+         *
+         * @param key key of the data
+         * @param dataClass class of the data
+         * @param creator creates the data if it's not given
+         * @return this builder
+         * @param <T> type of the data
+         */
+        public <T> Builder data(@NotNull String key, @NotNull Class<T> dataClass, @Nullable DataCreator<T> creator) {
+            if (dataClass.isPrimitive()) throw new IllegalArgumentException("data type can't be primitive");
+            this.data.put(key, new View.Data.Type<>(dataClass, creator));
+            return this;
+        }
+
+        /**
+         * Add data that will be defaultValue when it's not given. Every view gets the same value.
+         *
+         * @param key key of the data
+         * @param dataClass class of the data
+         * @param defaultValue value of the data if it's not given
+         * @return this builder
+         * @param <T> type of the data
+         * @throws ClassCastException if defaultValue is not of dataClass
+         */
+        public <T> Builder data(@NotNull String key, @NotNull Class<T> dataClass, @NotNull Object defaultValue) {
+            T value = dataClass.cast(defaultValue);
+            return data(key, dataClass, player -> value);
         }
 
         /**
