@@ -80,7 +80,7 @@ public class README_examples {
         .content(c -> {
 
             // add new item to slot 10
-            c.slot().slot(10)
+            c.item(10)
                 .material(Material.WOODEN_PICKAXE)
                 .action(event -> event.getWhoClicked().sendMessage("You clicked wooden pickaxe!"))
                 .build();
@@ -92,7 +92,7 @@ public class README_examples {
             ).build();
 
             // create border
-            c.slot().slot(
+            c.item().slot(
                 "#########",
                 "#.......#",
                 "#########"
@@ -101,7 +101,7 @@ public class README_examples {
                 .build();
 
             // only run the action on left clicks
-            c.slot().slot(12)
+            c.item(12)
                 .material(Material.COMPASS)
                 .preventModification()
                 .filter(ClickGroup.LEFT)
@@ -130,7 +130,7 @@ public class README_examples {
                 .callback(() -> c.player().sendPlainMessage("Hello, World!"))
                 .build();
 
-            c.slot().slot(11)
+            c.item(11)
                 .returnOnClose()
                 .build();
 
@@ -221,7 +221,7 @@ public class README_examples {
             String target = c.data("target");
             String name = c.data("name");
             int amount = c.data("amount");
-            c.slot().slot(4).material(Material.NAME_TAG).name(name).lore(target).amount(amount).preventModification().build();
+            c.item(4).material(Material.NAME_TAG).name(name).lore(target).amount(amount).preventModification().build();
             DefaultSlots.border(c).slot(0, 1, 2, 3, 5, 6, 7, 8).build();
         }).build();
 

@@ -39,9 +39,9 @@ dependencies (
 
 ## Updating from 3.4
 
-- `c.set(...)` is `c.slot().slot(...)`, slots are added to the builder
+- `c.set(...)` is `c.item(...)`, slots can also be added to the builder with `.slot(...)`
 - `c.pattern(rows)` sets the pattern of the context, then `.slot('#')` gives the slots of `#`
-- the old `c.pattern(rows)` builder is `c.slot().slot(rows)`, it gives the slots of `#` in the rows
+- the old `c.pattern(rows)` builder is `c.item().slot(rows)`, it gives the slots of `#` in the rows
 - `c.border`, `c.nextPage` and `c.prevPage` are in `DefaultSlots`, the item for no page is set with `.disabled(...)`
 - `c.list` and `c.patternList` are replaced by `c.list(context, items)...build()`, the list is placed to that context
 - `SlotCoordinate` and `c.setCoordinate` are removed, use slots or patterns
@@ -129,7 +129,7 @@ Inventory inventory = Inventory.builder()
         .content(c -> {
 
             // add new item to slot 10
-            c.slot().slot(10)
+            c.item(10)
                 .material(Material.WOODEN_PICKAXE)
                 .preventModification()
                 .action(event -> event.getWhoClicked().sendMessage("You clicked wooden pickaxe!"))
@@ -143,7 +143,7 @@ Inventory inventory = Inventory.builder()
             ).build();
 
             // only run the action on left clicks
-            c.slot().slot(12)
+            c.item(12)
                 .material(Material.COMPASS)
                 .preventModification()
                 .filter(ClickGroup.LEFT)
@@ -252,7 +252,7 @@ Inventory inventory = Inventory.builder()
             String target = c.data("target");
             String name = c.data("name");
             int amount = c.data("amount");
-            c.slot().slot(4).material(Material.NAME_TAG).name(name).lore(target).amount(amount).preventModification().build();
+            c.item(4).material(Material.NAME_TAG).name(name).lore(target).amount(amount).preventModification().build();
             DefaultSlots.border(c).slot(0, 1, 2, 3, 5, 6, 7, 8).build();
         })
         .build();

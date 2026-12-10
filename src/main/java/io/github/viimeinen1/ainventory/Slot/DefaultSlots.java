@@ -36,7 +36,7 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder border(@NotNull View.ContentBuilder contentBuilder) {
-        return border(contentBuilder.slot());
+        return border(contentBuilder.item());
     }
 
     /**
@@ -60,7 +60,7 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder button(@NotNull View.ContentBuilder contentBuilder) {
-        return button(contentBuilder.slot());
+        return button(contentBuilder.item());
     }
 
     /**
@@ -83,7 +83,7 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder close(@NotNull View.ContentBuilder contentBuilder) {
-        return close(contentBuilder.slot());
+        return close(contentBuilder.item());
     }
 
     /**
@@ -109,7 +109,7 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder back(@NotNull View.ContentBuilder contentBuilder, @NotNull AbstractInventory inventory) {
-        return back(contentBuilder.slot(), inventory);
+        return back(contentBuilder.item(), inventory);
     }
 
     /**
@@ -136,7 +136,7 @@ public class DefaultSlots {
      * @return new slot builder
      */
     public static Slot.SubSlot.Builder head(@NotNull View.ContentBuilder contentBuilder, @NotNull UUID uuid) {
-        return head(contentBuilder.slot(), uuid);
+        return head(contentBuilder.item(), uuid);
     }
 
     /**

@@ -1940,7 +1940,7 @@ public class View implements InventoryHolder {
         }
 
         /**
-         * Set pattern of this context, shared by all of its values. Characters of the pattern can be used as slots, like <code>c.slot().slot('#')</code>.
+         * Set pattern of this context, shared by all of its values. Characters of the pattern can be used as slots, like <code>c.item().slot('#')</code>.
          * A context or list created inside this one after this gets it too, if it has no pattern yet.
          * Rows have to be 9 characters long, and there can't be more rows than in the inventory.
          * <br><br>
@@ -1957,12 +1957,13 @@ public class View implements InventoryHolder {
         }
 
         /**
-         * Create a builder. Slots are added with the builder, like <code>c.slot().slot(4)</code>.
+         * Create a builder for slots. Slots can also be added with the builder, like <code>c.item().slot('#')</code>.
          *
+         * @param slots slots
          * @return new SubSlot builder
          */
-        public Slot.SubSlot.Builder slot() {
-            return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue);
+        public Slot.SubSlot.Builder item(int... slots) {
+            return new Slot.SubSlot.Builder(this.view, this.context, this.contextValue, slots);
         }
 
         /**
