@@ -5,7 +5,9 @@ import io.github.viimeinen1.ainventory.Inventory.AbstractInventory;
 import io.github.viimeinen1.ainventory.Inventory.Inventory;
 import io.github.viimeinen1.ainventory.Slot.ClickGroup;
 import io.github.viimeinen1.ainventory.Slot.DefaultSlots;
+import io.github.viimeinen1.ainventory.Sound.Sounds;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -228,6 +230,29 @@ public class README_examples {
     public void openWithData(Player player) {
         dataExample.open(player).data("target", "Steve").run();
     }
+
+    /*
+        Sounds
+     */
+    public void playSounds(Player player) {
+        // any sound, volume and pitch are 1 if not set
+        Sounds.sound(Sound.BLOCK_ANVIL_USE).volume(0.5f).pitch(1.2f).play(player);
+
+        // premade sounds: click, open, close, success, fail, warn, tick, item, accept
+        Sounds.click().play(player);
+
+        // volume and pitch can still be changed
+        Sounds.success().volume(1f).play(player);
+    }
+
+    Inventory soundExample = Inventory.builder()
+        .size(AbstractInventory.SIZE.CHEST_9x1)
+        .content(c -> {
+            DefaultSlots.button(c).slot(4)
+                .material(Material.EMERALD)
+                .action(event -> Sounds.click().play(event.getWhoClicked()))
+                .build();
+        }).build();
 
     Gui<String> gui = Gui.from(builder -> {
         builder.set("view1").build();
