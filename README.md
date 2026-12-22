@@ -19,6 +19,7 @@ Library does not currently support animations (easily), or other inventory sizes
 - Data given to views on open
 - Default slots (border, button, page buttons, close, back, head)
 - Pages kept on reload, `reset()` to go back to the first page
+- Sounds with a builder for volume and pitch, premade ones for menus
 
 ## TODO
 - Bundle compatibility
@@ -258,6 +259,32 @@ Inventory inventory = Inventory.builder()
         .build();
 
 inventory.open(player).data("target", "Steve").run();
+```
+
+</details>
+
+<details>
+<summary>Sounds</summary>
+
+```java
+// any sound, volume and pitch are 1 if not set
+Sounds.sound(Sound.BLOCK_ANVIL_USE).volume(0.5f).pitch(1.2f).play(player);
+
+// premade sounds: click, open, close, success, fail, warn, tick, item, accept
+Sounds.click().play(player);
+
+// volume and pitch can still be changed
+Sounds.success().volume(1f).play(player);
+
+Inventory inventory = Inventory.builder()
+        .size(AbstractInventory.SIZE.CHEST_9x1)
+        .content(c -> {
+            DefaultSlots.button(c).slot(4)
+                .material(Material.EMERALD)
+                .action(event -> Sounds.click().play(event.getWhoClicked()))
+                .build();
+        })
+        .build();
 ```
 
 </details>
